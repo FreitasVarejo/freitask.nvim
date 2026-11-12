@@ -122,6 +122,8 @@ mod tests {
             "2026-1-01",
             "26-12-01",
             "2026/12/01",
+            "2026-12/01",
+            "2026/12-01",
             "01/12/2026",
             "2026-13-01",
             "2026-00-10",
@@ -179,6 +181,31 @@ mod tests {
                 .dias_ate(Date::parse("2024-03-01").unwrap()),
             2
         );
+    }
+
+    #[test]
+    fn dias_civis_do_ano_zero_em_janeiro_e_fevereiro() {
+        // Só o ano 0 em jan/fev cai no ramo negativo do cálculo da era
+        // (`y = -1`), e `parse` aceita o ano 0000, que é bissexto.
+        let dia = |s: &str| Date::parse(s).unwrap();
+        assert_eq!(dia("0000-01-01").dias_civis(), -719_528);
+        assert_eq!(dia("0000-03-01").dias_civis(), -719_468);
+        assert_eq!(dia("0000-02-29").dias_ate(dia("0000-03-01")), 1);
+    }
+
+    #[test]
+    fn weekday_nomeia_os_sete_dias_da_semana() {
+        for (data, nome) in [
+            ("2026-11-08", "Sunday"),
+            ("2026-11-09", "Monday"),
+            ("2026-11-10", "Tuesday"),
+            ("2026-11-11", "Wednesday"),
+            ("2026-11-12", "Thursday"),
+            ("2026-11-13", "Friday"),
+            ("2026-11-14", "Saturday"),
+        ] {
+            assert_eq!(Date::parse(data).unwrap().weekday(), nome, "{data}");
+        }
     }
 
     #[test]

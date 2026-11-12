@@ -181,6 +181,15 @@ mod tests {
             Some("2026-11-07")
         );
         assert_eq!(frontmatter_date(&v(&["# sem frontmatter"])), None);
+        // 10+ bytes que não são uma data não valem como `date:`.
+        assert_eq!(
+            frontmatter_date(&v(&["---", "date: xxxx-yy-zz", "---"])),
+            None
+        );
+        assert_eq!(
+            frontmatter_date(&v(&["---", "date: 2026-13-45", "---"])),
+            None
+        );
         assert_eq!(
             frontmatter_date(&v(&["---", "weekday: x", "---", "date: 2026-11-07"])),
             None
