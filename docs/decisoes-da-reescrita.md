@@ -922,6 +922,27 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     script direto e fica como está: com a cópia certa, ele passa. A
     mutação completa é refeita na fatia 11 com a cópia certa, e o número
     dela é o primeiro que vale.
+71. **Os 6 sobreviventes do core morrem por teste, e o `frontmatter_date`
+    deixa de dar panic.** A mutação com a cópia certa (entrada 70) deixou
+    6 `missed` em `crates/core`. Nenhum é equivalente. Os testes ficam nos
+    `mod tests` de `date.rs` e `board.rs`, e cada mutante foi aplicado à
+    mão, com o teste falhando com ele e passando sem ele. Dois pontos não
+    óbvios:
+    - O cargo-mutants troca o texto do operador, e a precedência muda
+      junto. Em `Date::parse`, `A || B || C` com o segundo `||` trocado
+      vira `A || (B && C)`, que só rejeita com os dois separadores
+      errados. Por isso `"2026-12-01x"`, que já estava no teste, não o
+      matava; `"2026-12/01"` e `"2026/12-01"` matam.
+    - O ramo negativo da era em `dias_civis` (`y - 399`) só roda no ano
+      0000 em janeiro e fevereiro (`y = -1`). `parse` aceita o ano 0000,
+      então o teste fixa `dias_civis` dele.
+
+    Lendo `frontmatter_date` para o mutante da linha 73, apareceu um panic:
+    `&v[..10]` fatiava em byte, e `date: 2026-11-0é` no `CURRENT.md`
+    derrubava o `render`. Entra sem dor medida porque é panic e porque a
+    correção (`v.get(..10)`) só iguala o oráculo, cujo padrão
+    `^date:%s*(%d%d%d%d%-%d%d%-%d%d)` não casa esse valor. Data válida
+    não muda: dez bytes que formam uma data são ASCII.
 
 ## Testes reavaliados
 
