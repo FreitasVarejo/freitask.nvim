@@ -70,8 +70,10 @@ pub fn frontmatter_date(lines: &[String]) -> Option<String> {
         }
         if let Some(resto) = l.strip_prefix("date:") {
             let v = resto.trim_start_matches(crate::eh_espaco);
-            if v.len() >= 10 && Date::parse(&v[..10]).is_some() {
-                return Some(v[..10].to_string());
+            // `get`, não `[..10]`: o painel é editado à mão, e um caractere
+            // multibyte no byte 10 faria a fatia dar panic.
+            if let Some(data) = v.get(..10).filter(|d| Date::parse(d).is_some()) {
+                return Some(data.to_string());
             }
         }
     }
@@ -188,6 +190,11 @@ mod tests {
         );
         assert_eq!(
             frontmatter_date(&v(&["---", "date: 2026-13-45", "---"])),
+            None
+        );
+        // Multibyte cortado no byte 10: None, como o padrão do Lua, sem panic.
+        assert_eq!(
+            frontmatter_date(&v(&["---", "date: 2026-11-0é", "---"])),
             None
         );
         assert_eq!(
