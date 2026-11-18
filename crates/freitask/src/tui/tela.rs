@@ -1332,4 +1332,20 @@ mod tests {
         assert_eq!(texto(&a), texto(&b));
         assert_ne!(a, b);
     }
+
+    #[test]
+    fn cada_grupo_de_highlight_do_status_json_vira_a_sua_cor() {
+        for (grupo, cor) in [
+            ("DiagnosticInfo", Color::Blue),
+            ("DiagnosticHint", Color::Cyan),
+            ("DiagnosticWarn", Color::Yellow),
+            ("DiagnosticOk", Color::Green),
+            ("DiagnosticError", Color::Red),
+            ("Comment", Color::DarkGray),
+            ("Desconhecido", Color::Reset),
+            ("", Color::Reset),
+        ] {
+            assert_eq!(cor_do_grupo(grupo), cor, "{grupo:?}");
+        }
+    }
 }
