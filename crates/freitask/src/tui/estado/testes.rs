@@ -1074,3 +1074,134 @@ fn esc_fecha_o_prompt_do_prazo() {
     assert_eq!(aperta(&mut s, codigo(KeyCode::Esc)), []);
     assert_eq!(s.modo, Modo::Normal);
 }
+
+// --- os sobreviventes da mutação: filtro, modal de task nova e prompt --------
+
+fn nova_task_de(s: &State) -> &NovaTask {
+    match &s.modo {
+        Modo::NovaTask(nt) => nt,
+        outro => panic!("esperava o modal de task nova, veio {outro:?}"),
+    }
+}
+
+/// Abre o modal e digita o título no campo 0.
+fn nova_task_com_titulo(titulo: &str) -> State {
+    let mut s = estado();
+    aperta(&mut s, tecla('n'));
+    digita(&mut s, titulo);
+    s
+}
+
+#[test]
+fn o_filtro_acha_a_task_pelo_pedaco_do_id_mesmo_fora_do_titulo() {
+    let mut d = dados_sinteticos();
+    d.tasks[0].title = "Outro nome".into();
+    let mut s = State::novo(d);
+    aperta(&mut s, tecla('/'));
+    digita(&mut s, "A1");
+    assert_eq!(ids(&s), ["a1"], "o id casa, o título não");
+    aperta(&mut s, codigo(KeyCode::Esc));
+    aperta(&mut s, tecla('/'));
+    digita(&mut s, "outro");
+    assert_eq!(ids(&s), ["a1"], "o título casa, o id não");
+    aperta(&mut s, codigo(KeyCode::Esc));
+    aperta(&mut s, tecla('/'));
+    digita(&mut s, "zzz");
+    assert!(ids(&s).is_empty());
+}
+
+#[test]
+fn enter_no_titulo_vai_para_o_id_e_pede_a_sugestao_sem_enviar() {
+    let mut s = nova_task_com_titulo("Meu título");
+    let comandos = aperta(&mut s, codigo(KeyCode::Enter));
+    assert_eq!(comandos, [Comando::SugerirId("Meu título".into())]);
+    assert_eq!(nova_task_de(&s).campo, 1);
+    assert_eq!(s.mensagem, None, "não é o envio: não há erro de id");
+}
+
+#[test]
+fn ctrl_com_letra_nao_entra_em_nenhum_campo_do_modal() {
+    let mut s = estado();
+    aperta(&mut s, tecla('n'));
+    for _ in 0..3 {
+        aperta(&mut s, ctrl('a'));
+        aperta(&mut s, codigo(KeyCode::Tab));
+    }
+    let nt = nova_task_de(&s);
+    assert_eq!(
+        (nt.titulo.as_str(), nt.id.as_str(), nt.desc.as_str()),
+        ("", "", "")
+    );
+    assert!(!nt.id_digitado, "Ctrl-A no id não o marca como digitado");
+}
+
+#[test]
+fn ctrl_u_no_id_zera_o_digitado_e_a_sugestao_volta() {
+    let mut s = nova_task_com_titulo("Meu título");
+    aperta(&mut s, codigo(KeyCode::Tab));
+    digita(&mut s, "xx");
+    assert!(nova_task_de(&s).id_digitado);
+    aperta(&mut s, ctrl('u'));
+    let nt = nova_task_de(&s);
+    assert_eq!(nt.id, "");
+    assert!(!nt.id_digitado);
+    aplica(&mut s, Evento::IdSugerido("meu-titulo".into()));
+    assert_eq!(nova_task_de(&s).id, "meu-titulo");
+}
+
+#[test]
+fn ctrl_u_no_titulo_nao_zera_o_id_digitado_a_mao() {
+    let mut s = nova_task_com_titulo("Meu título");
+    aperta(&mut s, codigo(KeyCode::Tab));
+    digita(&mut s, "meu-id");
+    aperta(&mut s, codigo(KeyCode::Up));
+    aperta(&mut s, ctrl('u'));
+    let nt = nova_task_de(&s);
+    assert_eq!(nt.titulo, "");
+    assert!(nt.id_digitado, "só o Ctrl-U dentro do id zera o digitado");
+    aplica(&mut s, Evento::IdSugerido("outro".into()));
+    assert_eq!(nova_task_de(&s).id, "meu-id");
+}
+
+#[test]
+fn apagar_o_id_ate_esvaziar_faz_a_sugestao_voltar() {
+    let mut s = nova_task_com_titulo("Meu título");
+    aperta(&mut s, codigo(KeyCode::Tab));
+    digita(&mut s, "ab");
+    aperta(&mut s, codigo(KeyCode::Backspace));
+    assert!(nova_task_de(&s).id_digitado, "sobrou o `a`, ainda é à mão");
+    aplica(&mut s, Evento::IdSugerido("sug".into()));
+    assert_eq!(nova_task_de(&s).id, "a");
+    aperta(&mut s, codigo(KeyCode::Backspace));
+    let nt = nova_task_de(&s);
+    assert_eq!(nt.id, "");
+    assert!(!nt.id_digitado);
+    aplica(&mut s, Evento::IdSugerido("sug".into()));
+    assert_eq!(nova_task_de(&s).id, "sug");
+}
+
+#[test]
+fn backspace_no_titulo_nao_marca_o_id_sugerido_como_digitado() {
+    let mut s = nova_task_com_titulo("Ab");
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aplica(&mut s, Evento::IdSugerido("ab".into()));
+    aperta(&mut s, codigo(KeyCode::Up));
+    aperta(&mut s, codigo(KeyCode::Backspace));
+    assert!(!nova_task_de(&s).id_digitado);
+    assert_eq!(
+        aperta(&mut s, codigo(KeyCode::Tab)),
+        [Comando::SugerirId("A".into())],
+        "o título mudou e o id nunca foi digitado: a sugestão se refaz"
+    );
+}
+
+#[test]
+fn ctrl_com_letra_nao_entra_no_valor_do_prompt() {
+    let mut s = estado();
+    aperta(&mut s, tecla('N'));
+    aperta(&mut s, ctrl('a'));
+    assert_eq!(prompt_de(&s), (Campo::NovoProjeto, String::new()));
+    digita(&mut s, "ok");
+    aperta(&mut s, ctrl('x'));
+    assert_eq!(prompt_de(&s), (Campo::NovoProjeto, "ok".into()));
+}
