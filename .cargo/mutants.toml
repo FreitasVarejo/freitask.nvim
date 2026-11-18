@@ -7,7 +7,7 @@
 #   (§3.5, item 4) já prova o caminho que importa (sobe, desenha, `q` sai 0).
 # - tests/**: código de teste, gerador e harness não são produção.
 # O laço do terminal (crates/freitask/src/tui/laco.rs) é mutado: os testes o
-# matam (decisão 67 em docs/decisoes-da-reescrita.md).
+# matam, fora os equivalentes do baseline (decisão 72 em docs/decisoes-da-reescrita.md).
 exclude_globs = [
   "crates/freitask/src/main.rs",
   "tests/**",

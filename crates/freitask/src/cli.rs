@@ -378,8 +378,8 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
             let Some(texto) = texto else {
                 return die("falta o texto", 2);
             };
-            // Com `allow_hyphen_values`, `--help` chegaria aqui como texto; a
-            // ajuda continua sendo ajuda (D8).
+            // `kebab --help` o clap intercepta; depois de `--` ele chega aqui
+            // como texto, e a ajuda continua sendo ajuda (decisões 16 e 72).
             if texto == "--help" || texto == "-h" {
                 print!("{}", usage::trecho("kebab"));
                 let _ = std::io::stdout().flush();

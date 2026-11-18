@@ -944,6 +944,49 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     `^date:%s*(%d%d%d%d%-%d%d%-%d%d)` não casa esse valor. Data válida
     não muda: dez bytes que formam uma data são ASCII.
 
+72. **O laço do terminal segue mutado, mas a 67 se apoiava numa medida
+    que não valia.** Os 18 `caught` de `laco.rs` que a 67 citou saíram da
+    rodada da fatia 8, na qual todo mutante caía por `Permission denied`
+    (entrada 70). Na rodada com a cópia certa, 5 sobrevivem:
+    - Dois são equivalentes e vão para o baseline como `justificado:`. O
+      braço `Event::Resize`: o estado ignora o evento (`Evento::Resize(..)
+      => vec![]`), o preview pendente já é pedido e lido dentro do mesmo
+      `processar` que o criou, inclusive na abertura, e o `terminal.draw`
+      redimensiona sozinho. O mesmo vale para `Sessao::redimensionou`
+      trocado por `()`. A guarda `tecla.kind == KeyEventKind::Press`: sem
+      `KeyboardEnhancementFlags::REPORT_EVENT_TYPES`, que o
+      `ratatui::try_init` não liga, o crossterm no Unix só entrega
+      `Press`.
+    - Três eram comportamento real sem teste: a guarda de sucesso do
+      `nvim --remote-expr` (a TUI saía como se tivesse aberto) e as duas
+      do status do `$EDITOR` (o erro sumia ou aparecia trocado). A
+      tradução do status em mensagem sai do `abrir` para funções puras com
+      teste unitário. Não é PTY: o PTY é o teste que estoura o tempo da
+      mutação no pi01, e o harness dele mora em `tests/aceite/`, que é
+      congelado.
+
+    A triagem dos outros 16 sobreviventes de fora do core (`cli.rs`,
+    `usage.rs`, `tui/estado.rs`, `tui/sessao.rs` e `tui/tela.rs`) foi
+    decidida com o dono em 18/11. Ganham teste os mutantes de
+    `kebab --help`, da `falha` do `doctor --fix`, do filtro por id, do
+    modal de nova task, do prompt e do `DiagnosticError`. Ficam como
+    `justificado:` os equivalentes: o `> 0` da `gramatica` (só as flags
+    com `num_args = 0..=1` têm `Some`, com máximo 1) e os 4 do `trecho`
+    (o `USAGE` é constante e nunca leva os índices até a borda).
+
+    Escrevendo o teste do `kebab`, apareceu que o mecanismo da 16 está
+    meio errado. `kebab --help` e `kebab -h`, o clap intercepta pelo
+    `override_help` antes do `despachar`, e a checagem explícita
+    `texto == "--help" || texto == "-h"` só é alcançada depois de `--`
+    (`kebab -- --help`), quando o clap entrega o texto como posicional.
+    Com o mutante, `kebab -- --help` imprimia `help`. O teste agora
+    congela as quatro formas como ajuda, com saída 0, que é o que a 16
+    decidiu. O oráculo diverge nas três formas que ele aceita (medido em
+    18/11): `kebab --help` sai 2 com "falta o texto", `kebab -h` imprime
+    `h`, e `kebab -- --help` sai 1 com "o texto não rende um id: --".
+    Nenhum cenário do diferencial passa por aí, e o comentário do
+    `cli.rs` passa a dizer o caminho real.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
