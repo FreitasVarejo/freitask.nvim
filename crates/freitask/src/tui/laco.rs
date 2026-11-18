@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus, Output};
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
@@ -57,17 +57,10 @@ fn abrir(terminal: &mut DefaultTerminal, sessao: &mut Sessao, caminho: &Path) ->
                 &expressao_de_abrir(&caminho),
             ])
             .output();
-        return Ok(match saida {
-            Ok(o) if o.status.success() => true,
-            Ok(o) => {
-                sessao.avisar_erro(format!(
-                    "nvim --remote-expr falhou: {}",
-                    String::from_utf8_lossy(&o.stderr).trim()
-                ));
-                false
-            }
-            Err(e) => {
-                sessao.avisar_erro(format!("não consegui rodar nvim: {e}"));
+        return Ok(match desfecho_do_remote_expr(saida) {
+            Desfecho::Sair => true,
+            Desfecho::Avisar(mensagem) => {
+                sessao.avisar_erro(mensagem);
                 false
             }
         });
@@ -88,13 +81,39 @@ fn abrir(terminal: &mut DefaultTerminal, sessao: &mut Sessao, caminho: &Path) ->
         .status();
     *terminal = ratatui::try_init()?;
 
-    let erro = match estado {
+    let erro = erro_do_editor(&programa, estado);
+    sessao.voltou_do_editor(erro);
+    Ok(false)
+}
+
+/// O que a TUI faz depois do `nvim --remote-expr`.
+#[derive(Debug, PartialEq, Eq)]
+enum Desfecho {
+    /// O Neovim pai abriu o arquivo: a TUI sai.
+    Sair,
+    /// Não abriu: a TUI fica, e a mensagem vai para a barra.
+    Avisar(String),
+}
+
+fn desfecho_do_remote_expr(saida: io::Result<Output>) -> Desfecho {
+    match saida {
+        Ok(o) if o.status.success() => Desfecho::Sair,
+        Ok(o) => Desfecho::Avisar(format!(
+            "nvim --remote-expr falhou: {}",
+            String::from_utf8_lossy(&o.stderr).trim()
+        )),
+        Err(e) => Desfecho::Avisar(format!("não consegui rodar nvim: {e}")),
+    }
+}
+
+/// O erro que a barra mostra depois do editor em primeiro plano: nenhum se ele
+/// saiu 0.
+fn erro_do_editor(programa: &str, estado: io::Result<ExitStatus>) -> Option<String> {
+    match estado {
         Ok(s) if s.success() => None,
         Ok(s) => Some(format!("{programa} saiu com {s}")),
         Err(e) => Some(format!("não consegui rodar {programa}: {e}")),
-    };
-    sessao.voltou_do_editor(erro);
-    Ok(false)
+    }
 }
 
 /// A expressão Vim que o Neovim pai avalia para abrir `caminho`.
@@ -134,6 +153,8 @@ fn string_lua(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::process::ExitStatusExt;
+
     use super::*;
 
     #[test]
@@ -158,5 +179,57 @@ mod tests {
         let e = expressao_de_abrir("/v/a.md");
         assert!(e.contains("(\"/v/a.md\")"), "{e}");
         assert!(e.ends_with("')"));
+    }
+
+    fn saida(codigo: i32, stderr: &str) -> Output {
+        Output {
+            status: ExitStatus::from_raw(codigo),
+            stdout: vec![],
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn remote_expr_que_saiu_0_faz_a_tui_sair() {
+        assert_eq!(desfecho_do_remote_expr(Ok(saida(0, ""))), Desfecho::Sair);
+    }
+
+    #[test]
+    fn remote_expr_que_falhou_avisa_com_o_stderr_aparado_e_a_tui_fica() {
+        assert_eq!(
+            desfecho_do_remote_expr(Ok(saida(256, "E5108: boom\n"))),
+            Desfecho::Avisar("nvim --remote-expr falhou: E5108: boom".into())
+        );
+    }
+
+    #[test]
+    fn remote_expr_que_nem_rodou_avisa_e_a_tui_fica() {
+        let e = io::Error::new(io::ErrorKind::NotFound, "sem nvim");
+        assert_eq!(
+            desfecho_do_remote_expr(Err(e)),
+            Desfecho::Avisar("não consegui rodar nvim: sem nvim".into())
+        );
+    }
+
+    #[test]
+    fn editor_que_saiu_0_nao_deixa_erro() {
+        assert_eq!(erro_do_editor("vim", Ok(ExitStatus::from_raw(0))), None);
+    }
+
+    #[test]
+    fn editor_que_saiu_diferente_de_0_deixa_o_erro_com_o_status() {
+        assert_eq!(
+            erro_do_editor("vim", Ok(ExitStatus::from_raw(256))),
+            Some("vim saiu com exit status: 1".into())
+        );
+    }
+
+    #[test]
+    fn editor_que_nao_rodou_deixa_o_erro_com_o_motivo() {
+        let e = io::Error::new(io::ErrorKind::NotFound, "sem vim");
+        assert_eq!(
+            erro_do_editor("vim", Err(e)),
+            Some("não consegui rodar vim: sem vim".into())
+        );
     }
 }
