@@ -1,5 +1,5 @@
 //! Diferencial (spec §3.4): roda a mesma sequência de comandos no oráculo Lua
-//! (`nvim -l lua/freitask/cli.lua`, HOME=A) e no binário novo (HOME=B), sobre
+//! (`nvim -l <oraculo>/lua/freitask/cli.lua`, HOME=A) e no binário novo (HOME=B), sobre
 //! cópias do mesmo corpus, e compara stdout, stderr, código de saída e o
 //! manifesto da árvore. Toda diferença precisa casar com uma entrada de
 //! `tests/aceite/divergencias.toml`; entrada que nenhum cenário exercitou
@@ -8,7 +8,11 @@
 //! `--oraculo-vs-oraculo` roda o Lua dos dois lados: é o portão da fatia 0, que
 //! prova que o harness está certo antes de haver Rust.
 //!
-//! Uso: cargo run -p diferencial -- [--novo <bin>] [--oraculo-vs-oraculo]
+//! O oráculo é a árvore da tag `oraculo-lua`, num worktree que o `make diff`
+//! garante (`scripts/oraculo.sh`) e passa em `--oraculo`: depois do cutover o
+//! `lua/` não existe mais no `main`.
+//!
+//! Uso: cargo run -p diferencial -- --oraculo <dir> [--novo <bin>] [--oraculo-vs-oraculo]
 //!        [--corpus real|sintetico|patologico|todos] [--cenarios <regex>]
 //!        [--parcial] [--relatorio <arquivo>] [--divergencias <toml>] [--manter]
 
@@ -29,6 +33,8 @@ use crate::comparar::Diferenca;
 use crate::executar::{Lado, Runner};
 
 pub struct Args {
+    /// A raiz da árvore do oráculo (a tag `oraculo-lua`), com `lua/` dentro.
+    pub oraculo: PathBuf,
     pub novo: Option<PathBuf>,
     pub oraculo_vs_oraculo: bool,
     pub corpus: String,
@@ -41,7 +47,9 @@ pub struct Args {
 }
 
 fn parse_args() -> Result<Args, String> {
+    let mut oraculo: Option<PathBuf> = None;
     let mut args = Args {
+        oraculo: PathBuf::new(),
         novo: None,
         oraculo_vs_oraculo: false,
         corpus: "todos".into(),
@@ -55,6 +63,7 @@ fn parse_args() -> Result<Args, String> {
     while let Some(a) = it.next() {
         let mut valor = |nome: &str| it.next().ok_or_else(|| format!("falta o valor de {nome}"));
         match a.as_str() {
+            "--oraculo" => oraculo = Some(PathBuf::from(valor("--oraculo")?)),
             "--novo" => args.novo = Some(PathBuf::from(valor("--novo")?)),
             "--oraculo-vs-oraculo" => args.oraculo_vs_oraculo = true,
             "--corpus" => args.corpus = valor("--corpus")?,
@@ -72,6 +81,20 @@ fn parse_args() -> Result<Args, String> {
     if !args.oraculo_vs_oraculo && args.novo.is_none() {
         return Err("passe --novo <binário> ou --oraculo-vs-oraculo".into());
     }
+    let dir = oraculo.ok_or(
+        "passe --oraculo <dir>: a árvore da tag oraculo-lua (o `make diff` a prepara em target/oraculo)",
+    )?;
+    // Absoluto: o oráculo roda com o cwd no HOME de cada lado.
+    let cli = dir.join("lua/freitask/cli.lua");
+    if !cli.is_file() {
+        return Err(format!(
+            "--oraculo {}: não há lua/freitask/cli.lua lá dentro",
+            dir.display()
+        ));
+    }
+    args.oraculo = dir
+        .canonicalize()
+        .map_err(|e| format!("--oraculo {}: {e}", dir.display()))?;
     Ok(args)
 }
 
@@ -106,9 +129,11 @@ fn main() -> ExitCode {
         }
     };
 
-    let runner_a = Runner::Oraculo { repo: repo.clone() };
+    let runner_a = Runner::Oraculo {
+        dir: args.oraculo.clone(),
+    };
     let runner_b = match (&args.oraculo_vs_oraculo, &args.novo) {
-        (true, _) => Runner::Oraculo { repo: repo.clone() },
+        (true, _) => runner_a.clone(),
         (false, Some(bin)) => Runner::Binario(bin.canonicalize().unwrap_or_else(|_| bin.clone())),
         (false, None) => unreachable!(),
     };

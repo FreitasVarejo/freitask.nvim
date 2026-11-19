@@ -14,8 +14,9 @@ PROPTEST_CASES ?= 256
 export PROPTEST_CASES
 
 BIN := target/debug/freitask
+ORACULO := target/oraculo
 
-.PHONY: check test test-longo aceite diff diff-oraculo mutantes portoes congelar baseline build help
+.PHONY: check test test-longo aceite oraculo diff diff-oraculo mutantes portoes congelar baseline build help
 
 help:
 	@sed -n 's/^## //p' Makefile
@@ -48,13 +49,17 @@ test-longo: build
 aceite: build
 	cargo test -p aceite --no-fail-fast
 
+## oraculo     garante target/oraculo: worktree destacado da tag oraculo-lua (falha se a tag faltar)
+oraculo:
+	scripts/oraculo.sh $(ORACULO)
+
 ## diff        diferencial contra o oráculo Lua (precisa de nvim); DIFF_ARGS passa flags ao harness
-diff: build
-	cargo run -q -p diferencial -- --novo $(BIN) $(DIFF_ARGS)
+diff: build oraculo
+	cargo run -q -p diferencial -- --oraculo $(ORACULO) --novo $(BIN) $(DIFF_ARGS)
 
 ## diff-oraculo  o oráculo contra ele mesmo (prova o harness): A e B rodam o Lua
-diff-oraculo:
-	cargo run -q -p diferencial -- --oraculo-vs-oraculo $(DIFF_ARGS)
+diff-oraculo: oraculo
+	cargo run -q -p diferencial -- --oraculo $(ORACULO) --oraculo-vs-oraculo $(DIFF_ARGS)
 
 ## mutantes    cargo mutants no workspace (limiar: 0 missed em core; catraca no resto)
 # TMPDIR em target/: o cargo-mutants copia a árvore para um temporário, e o

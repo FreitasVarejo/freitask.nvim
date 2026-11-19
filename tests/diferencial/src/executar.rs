@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone)]
 pub enum Runner {
-    /// O freitask de hoje: `nvim --clean --cmd "set runtimepath+=<repo>" -l <repo>/lua/freitask/cli.lua …`.
-    Oraculo { repo: PathBuf },
+    /// O freitask Lua, da árvore da tag `oraculo-lua` em `dir`:
+    /// `nvim --clean --cmd "set runtimepath+=<dir>" -l <dir>/lua/freitask/cli.lua …`.
+    Oraculo { dir: PathBuf },
     /// O binário novo.
     Binario(PathBuf),
 }
@@ -32,13 +33,13 @@ pub struct Saida {
 impl Lado {
     pub fn rodar(&self, args: &[String]) -> Saida {
         let mut cmd = match &self.runner {
-            Runner::Oraculo { repo } => {
+            Runner::Oraculo { dir } => {
                 let mut c = Command::new("nvim");
                 c.arg("--clean")
                     .arg("--cmd")
-                    .arg(format!("set runtimepath+={}", repo.display()))
+                    .arg(format!("set runtimepath+={}", dir.display()))
                     .arg("-l")
-                    .arg(repo.join("lua/freitask/cli.lua"));
+                    .arg(dir.join("lua/freitask/cli.lua"));
                 c
             }
             Runner::Binario(bin) => Command::new(bin),
