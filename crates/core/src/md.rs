@@ -67,8 +67,9 @@ pub fn first_block_range(lines: &[String]) -> Option<(usize, usize)> {
         }
     }
     let start = start?;
+    // A linha `start` é quote por definição: revisitá-la só repete `finish = start`.
     let mut finish = start;
-    for (i, l) in lines.iter().enumerate().skip(start + 1) {
+    for (i, l) in lines.iter().enumerate().skip(start) {
         if eh_quote(l) {
             finish = i;
         } else {
@@ -218,7 +219,8 @@ pub fn set_frontmatter_com(
     };
 
     // Bloco existente: reescreve no lugar, preservando ordem e chaves alheias.
-    let mut i = e - 1;
+    // Começa em `e`, o `---` de fechamento: sem `:`, não tem chave e é pulado.
+    let mut i = e;
     while i > s {
         if let Some(k) = chave_da_linha(&lines[i]).map(str::to_string)
             && let Some(up) = updates.get(&k)
@@ -254,11 +256,9 @@ pub fn set_frontmatter_com(
 
     // Bloco vazio é ruído: some junto com a linha vazia que o seguia.
     if e == s + 1 {
-        if lines.get(e + 1).is_none_or(|l| trim(l).is_empty()) && lines.get(e + 1).is_some() {
-            lines.remove(e + 1);
-        }
-        lines.remove(e);
-        lines.remove(s);
+        let branco_depois = lines.get(e + 1).is_some_and(|l| trim(l).is_empty());
+        let fim = if branco_depois { e + 1 } else { e };
+        lines.drain(s..=fim);
         changed = true;
     }
     changed
@@ -337,7 +337,9 @@ fn append_entry(lines: &mut Vec<String>, entry: String) {
     {
         hend = i - 1;
     }
-    while hend > hstart && trim(&lines[hend]).is_empty() {
+    // Sem `hend > hstart`: a linha `hstart` é o título `## Histórico`, nunca
+    // vazia, então o laço para nela.
+    while trim(&lines[hend]).is_empty() {
         hend -= 1;
     }
     lines.insert(hend + 1, entry);
