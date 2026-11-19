@@ -1014,6 +1014,58 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     core. O `make diff` contra o oráculo é o que prova que as reescritas
     não mudaram o comportamento.
 
+74. **As pendências do diferencial e do fechamento, decididas pelo dono em
+    19/11.**
+    - **O oráculo depois do cutover roda de um worktree da tag
+      `oraculo-lua`, e não de goldens. Isto muda a Q5.** O harness rodava
+      `nvim -l <repo>/lua/freitask/cli.lua`, que quebra quando o `lua/` sai
+      do `main` (§6.1, passo 3). Os goldens da Q5 nunca foram gerados, e
+      congelar as saídas dos 290 cenários obrigaria a rodar o oráculo de
+      novo a cada cenário novo. O `make diff` garante o worktree em
+      `target/oraculo` e passa o caminho ao harness. A tag vai junto no
+      push, porque não estava no `origin`.
+    - **Toda linha diferente é conferida contra a lista, e não só a
+      primeira** (brecha da 69). Um diff de linhas pareia sem cascata.
+    - **A D4 deixa de cobrir `bytes diferentes` qualquer** (brecha da 69).
+      O harness normaliza BOM, CRLF e `\n` final antes de comparar, e só a
+      diferença que some com a normalização é D4. A D1 fica restrita às
+      notas com tabela.
+    - **A D10 perde a alternativa `^A=\d+ B=3$`** (brecha da 69). Ela
+      cobria saída 3 em qualquer cenário e casou 0 vezes no último
+      relatório.
+    - **O `0a79f4c`, de outra sessão em 11/11, fica.** Ele nomeia os
+      subagentes `aceite` e `auditor` no `AGENTS.md`.
+    - **As catracas se regravam com `scripts/catraca.sh --gravar`, não com
+      `make baseline`.** O `make baseline` também chama o
+      `mutantes.sh --gravar`, que reescreve o `mutantes.baseline` com as
+      linhas cruas do `missed.txt` e apaga as justificativas da 72.
+
+    Medido no `make diff` de 19/11 com o harness novo: 64863 diferenças.
+    Com a lista antiga, 62 ficaram fora, e cada uma estava coberta antes
+    pela entrada errada ou escondida atrás da primeira linha. Nenhuma era
+    regressão:
+    - 31 eram o resumo de texto do `doctor` do oráculo
+      (`N achado(s), N pendente(s).` e `Repare … --fix`) para o falso
+      `link-pendurado` em `[[…\|…]]` de tabela, o único achado do oráculo
+      nesses cenários. Viram alternativas da cláusula `tambem` medida da
+      D1, a dos corpora listados, e não da larga, que vale para todo
+      `sintetico-*`: lá elas cobririam um `doctor` que perdesse o resumo.
+    - 31 eram diferenças só de CRLF, BOM ou `\n` final, que agora saem com
+      o detalhe novo. A D4 nova cobre 30. A outra, o BOM do
+      `patologico-crlf-bom::escrita-existente`, só passava pela D1, e o
+      cenário entra na D4. A D4 fica restrita a task e nota: as 31 são
+      dessas pastas, e no `CURRENT.md` ou no `daily/` ela cobriria o Rust
+      mexendo em fim de linha. O harness não vê o sentido da diferença
+      (quem preservou e quem trocou), e essa brecha fica.
+    - A D1 restrita às notas com tabela deixou de fora o `notas/codigo.md`
+      do `patologico-link-em-codigo::escrita-existente`. A causa dele é a
+      D5 (link em código não se reescreve). Ele entra numa cláusula
+      `tambem` da D5 só com esse arquivo e `bytes diferentes`, e não com
+      a D5 inteira no cenário.
+    Com a lista nova, 0 ficam fora. O `auditor` aprovou as cinco mudanças
+    com ressalvas, e as três que pediam regra mais estreita entraram como
+    descrito acima. Quem aplica a lista é o dono.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do

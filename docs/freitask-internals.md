@@ -141,8 +141,9 @@ alcançam em processo) e o binário (`main.rs`, que despacha para `cli`).
 ## Até o cutover
 
 Enquanto a branch `reescrever-o-freitask` não entra em `main`, `lua/` continua
-sendo o freitask instalado e o **oráculo** do `make diff` (spec, §3.4): não se
-muda comportamento nele. `tui/` da raiz (a TUI antiga, que chama a CLI instalada) e os
+sendo o freitask instalado: não se muda comportamento nele. O **oráculo** do
+`make diff` é a tag `oraculo-lua`, num worktree que o `make oraculo` garante
+(decisão 74), e não o `lua/` do repo. `tui/` da raiz (a TUI antiga, que chama a CLI instalada) e os
 `tests/*.lua` com `tests/run.sh` e `tests/runner.lua` ficam como estão. O que
 sai no cutover está na §6.1 da spec. Os portões dessas pastas seguem no bloco de
 `docs/agents/verificacao.md`.
