@@ -987,6 +987,33 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     Nenhum cenário do diferencial passa por aí, e o comentário do
     `cli.rs` passa a dizer o caminho real.
 
+73. **No core, mutante equivalente se resolve reescrevendo ou removendo o
+    código, e não com `justificado:`.** A rodada de 18–19/11 no pi01 (com
+    `--minimum-test-timeout 600`) mostrou que os timeouts do core na rodada
+    com timeout automático (106 s) eram sobreviventes: 37 `missed` em
+    `md.rs`, `links.rs`, `index.rs` e `model.rs`. Desses, 21 eram bug real
+    sem teste. São bordas que dão panic (linha que termina em `[`, um
+    frontmatter esvaziado no fim do arquivo), chave de frontmatter
+    confundida com outra do mesmo tamanho, `- [x]` sem texto fora do
+    checklist, o texto de status virando título. Esses 21 morrem por teste.
+    Os outros 16 nenhum teste distingue do original, e a Q8 (§3.6) não
+    abre exceção no core. A escolha do dono, em 19/11, foi manter o portão
+    simples (zero no core) e fazer o mutante deixar de existir:
+    - Código morto sai. O campo `Link.full` não é lido por ninguém, e
+      `md::block_around` só era chamado pelos testes dele.
+    - Ramo que nunca casa sai. A alternativa `Some(" ]")` sobre um
+      `get(..3)` e a guarda sempre verdadeira do `checklist`.
+    - Conta redundante vira a forma sem conta, com a invariante comentada.
+      `skip(start)` no `first_block_range`. O laço do frontmatter começa no
+      `---` de fechamento. O `append_entry` para no título do Histórico, que
+      nunca é vazio. O corpo da task começa na última linha `>` do bloco,
+      que nada lê. Os três `remove` viram um `drain`. O `status_num: 0`
+      explícito vira `Model::default()`. O separador do wikilink é o
+      primeiro `|`, escapado quando a `\` vem antes dele.
+    A alternativa recusada foi mudar a Q8 para aceitar `justificado:` no
+    core. O `make diff` contra o oráculo é o que prova que as reescritas
+    não mudaram o comportamento.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
