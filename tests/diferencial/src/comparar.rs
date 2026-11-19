@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 
-use crate::executar::Saida;
+use crate::executar::{Assinatura, Saida};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diferenca {
@@ -383,11 +383,14 @@ fn trunc(s: &str) -> String {
     }
 }
 
+/// O detalhe de um arquivo cujos bytes diferem só em BOM, CRLF ou `\n` final.
+pub const DETALHE_SO_FORMA: &str = "bytes diferentes só em CRLF, BOM ou \\n final";
+
 pub fn manifestos(
     cenario: &str,
     passo: usize,
-    a: &BTreeMap<String, String>,
-    b: &BTreeMap<String, String>,
+    a: &BTreeMap<String, Assinatura>,
+    b: &BTreeMap<String, Assinatura>,
 ) -> Vec<Diferenca> {
     let mut out = Vec::new();
     let mk = |onde: String, detalhe: String| Diferenca {
@@ -400,7 +403,16 @@ pub fn manifestos(
     for (k, ha) in a {
         match b.get(k) {
             None => out.push(mk(format!("arquivo:{k}"), "só em A".into())),
-            Some(hb) if hb != ha => out.push(mk(format!("arquivo:{k}"), "bytes diferentes".into())),
+            Some(hb) if hb.bytes != ha.bytes => {
+                // Só a forma (BOM, CRLF, `\n` final) é a D4; o resto é
+                // conteúdo que mudou, e nenhuma entrada o aceita por engano.
+                let detalhe = if hb.normalizado == ha.normalizado {
+                    DETALHE_SO_FORMA
+                } else {
+                    "bytes diferentes"
+                };
+                out.push(mk(format!("arquivo:{k}"), detalhe.into()));
+            }
             _ => {}
         }
     }
@@ -568,5 +580,55 @@ mod tests {
             diferencas_de_linhas("a\nb\n", "a\r\nb"),
             vec![r#"A="a\nb\n" B="a\r\nb""#]
         );
+    }
+
+    fn assinaturas(arqs: &[(&str, &[u8])]) -> BTreeMap<String, Assinatura> {
+        arqs.iter()
+            .map(|(k, v)| (k.to_string(), Assinatura::de_bytes(v)))
+            .collect()
+    }
+
+    #[test]
+    fn bytes_diferentes_so_na_forma_tem_detalhe_proprio() {
+        let a = assinaturas(&[
+            ("crlf.md", b"a\nb\n"),
+            ("bom.md", b"a\n"),
+            ("fim.md", b"a\nb\n"),
+            ("igual.md", b"x\n"),
+        ]);
+        let b = assinaturas(&[
+            ("crlf.md", b"a\r\nb\r\n"),
+            ("bom.md", b"\xEF\xBB\xBFa\n"),
+            ("fim.md", b"a\nb"),
+            ("igual.md", b"x\n"),
+        ]);
+        let difs = manifestos("c", 0, &a, &b);
+        assert_eq!(difs.len(), 3);
+        assert!(difs.iter().all(|d| d.detalhe == DETALHE_SO_FORMA));
+        assert_eq!(
+            DETALHE_SO_FORMA,
+            "bytes diferentes só em CRLF, BOM ou \\n final"
+        );
+    }
+
+    #[test]
+    fn conteudo_diferente_continua_bytes_diferentes_mesmo_com_crlf_junto() {
+        let a = assinaturas(&[("t.md", b"titulo\nfim\n"), ("u.md", b"a\n")]);
+        let b = assinaturas(&[("t.md", b"tit\r\nfim\r\n"), ("u.md", b"a\n\n")]);
+        let difs = manifestos("c", 0, &a, &b);
+        assert_eq!(difs.len(), 2);
+        assert!(difs.iter().all(|d| d.detalhe == "bytes diferentes"));
+    }
+
+    #[test]
+    fn arquivo_so_de_um_lado_e_diretorio_trocado_por_arquivo_nao_viram_forma() {
+        let mut a = assinaturas(&[("so-a.md", b"x\n"), ("d", b"")]);
+        a.insert("d".into(), Assinatura::dir());
+        let b = assinaturas(&[("so-b.md", b"x\n"), ("d", b"\n")]);
+        let detalhes: Vec<String> = manifestos("c", 0, &a, &b)
+            .into_iter()
+            .map(|d| d.detalhe)
+            .collect();
+        assert_eq!(detalhes, vec!["bytes diferentes", "só em A", "só em B"]);
     }
 }
