@@ -40,21 +40,21 @@ pub fn scan_task(vocab: &Vocab, rel: &str, bytes: &[u8]) -> Option<Entry> {
 
 fn scan_linhas(vocab: &Vocab, t: TaskRef, rel: &str, lines: &[String]) -> Entry {
     let bloco = md::first_block(lines);
-    let (block, fim_do_bloco) = match &bloco {
-        Some((_, e, b)) => (b.clone(), e + 1),
+    // O corpo começa em `e`, a última linha do bloco, e não na seguinte: ela é
+    // `>`, e linha de quote não casa título de seção, entrada de histórico nem
+    // item de checklist, então o que `historico` e `checklist` veem é o mesmo.
+    let (block, inicio_do_corpo) = match &bloco {
+        Some((_, e, b)) => (b.clone(), *e),
         None => (Vec::new(), md::content_start(lines)),
     };
     // Arquivo sem callout é um arquivo quebrado: 0 o deixa no topo do projeto
     // em vez de escondê-lo no meio do Backlog.
     let model = if block.is_empty() {
-        Model {
-            status_num: 0,
-            ..Model::default()
-        }
+        Model::default()
     } else {
         model::parse_block(vocab, &block)
     };
-    let corpo = lines.get(fim_do_bloco..).unwrap_or(&[]);
+    let corpo = lines.get(inicio_do_corpo..).unwrap_or(&[]);
     Entry {
         status_num: model.status_num,
         historico: historico(corpo),
@@ -114,7 +114,7 @@ fn checklist(corpo: &[String]) -> (u32, u32) {
         let s = l.trim_start_matches(crate::eh_espaco);
         if let Some(r) = s.strip_prefix("- [") {
             match r.get(..3) {
-                Some(" ] ") | Some(" ]") if r.len() == 2 || r.get(..3) == Some(" ] ") => total += 1,
+                Some(" ] ") => total += 1,
                 Some("x] ") | Some("X] ") => {
                     feitos += 1;
                     total += 1;
