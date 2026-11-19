@@ -102,12 +102,13 @@ fn decompor(
     ff: usize,
 ) -> Link {
     let miolo = &linha[mi..mf];
-    // Separador: `\|` (tabela) ou `|`, o primeiro que aparecer.
-    let (sep_ini, sep_len) = match (miolo.find("\\|"), miolo.find('|')) {
-        (Some(e), Some(p)) if e < p => (Some(e), 2),
-        (Some(e), None) => (Some(e), 2),
-        (_, Some(p)) => (Some(p), 1),
-        (None, None) => (None, 0),
+    // Separador: o primeiro `|`, que leva a `\` colada antes dele (`\|`, de
+    // tabela) como parte de si. Uma `\|` mais adiante, depois de um `|` simples,
+    // já é alias. A `\` é ASCII: o corte em `p - 1` cai em fronteira de char.
+    let (sep_ini, sep_len) = match miolo.find('|') {
+        Some(p) if miolo[..p].ends_with('\\') => (Some(p - 1), 2),
+        Some(p) => (Some(p), 1),
+        None => (None, 0),
     };
     let corpo_fim = sep_ini.unwrap_or(miolo.len());
     let corpo = &miolo[..corpo_fim];
