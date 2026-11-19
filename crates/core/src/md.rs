@@ -85,22 +85,6 @@ pub fn first_block(lines: &[String]) -> Option<(usize, usize, Vec<String>)> {
     Some((s, e, lines[s..=e].to_vec()))
 }
 
-/// Faixa do bloco `>` que contém a linha `lnum` (0-based). `None` fora de quote.
-pub fn block_around(lines: &[String], lnum: usize) -> Option<(usize, usize)> {
-    if !lines.get(lnum).is_some_and(|l| eh_quote(l)) {
-        return None;
-    }
-    let mut s = lnum;
-    let mut e = lnum;
-    while s > 0 && eh_quote(&lines[s - 1]) {
-        s -= 1;
-    }
-    while e + 1 < lines.len() && eh_quote(&lines[e + 1]) {
-        e += 1;
-    }
-    Some((s, e))
-}
-
 // --- Frontmatter -----------------------------------------------------------
 //
 // O parser é de propósito BURRO: só pares `chave: valor` no primeiro nível. É
@@ -464,19 +448,6 @@ mod tests {
     fn first_block_range_e_nil_sem_bloco() {
         assert_eq!(first_block_range(&v(&["corpo", "mais corpo"])), None);
         assert_eq!(first_block_range(&[]), None);
-    }
-
-    #[test]
-    fn block_around_expande_para_as_bordas() {
-        assert_eq!(
-            block_around(&v(&["texto", "> a", "> b", "> c", "texto"]), 2),
-            Some((1, 3))
-        );
-    }
-
-    #[test]
-    fn block_around_e_nil_fora_de_blockquote() {
-        assert_eq!(block_around(&v(&["texto", "> a"]), 0), None);
     }
 
     #[test]
