@@ -17,8 +17,6 @@ use crate::trim;
 /// Um wikilink achado no texto, em offsets de bytes sobre o texto inteiro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Link {
-    /// `[[` até `]]`, inclusive.
-    pub full: std::ops::Range<usize>,
     /// O miolo inteiro, entre os colchetes.
     pub inner: std::ops::Range<usize>,
     /// Só o alvo (sem sufixo nem alias).
@@ -73,7 +71,6 @@ fn scan_linha(linha: &str, base: usize, n: usize, out: &mut Vec<Link>) {
             continue;
         }
         if b[i] == b'[' && i + 1 < b.len() && b[i + 1] == b'[' {
-            let inicio = i;
             let miolo_ini = i + 2;
             // `.-` do Lua: até o primeiro `]]`.
             let Some(fim_rel) = linha[miolo_ini..].find("]]") else {
@@ -82,9 +79,7 @@ fn scan_linha(linha: &str, base: usize, n: usize, out: &mut Vec<Link>) {
             };
             let miolo_fim = miolo_ini + fim_rel;
             let full_fim = miolo_fim + 2;
-            out.push(decompor(
-                linha, base, n, inicio, miolo_ini, miolo_fim, full_fim,
-            ));
+            out.push(decompor(linha, base, n, miolo_ini, miolo_fim));
             i = full_fim;
             continue;
         }
@@ -92,15 +87,7 @@ fn scan_linha(linha: &str, base: usize, n: usize, out: &mut Vec<Link>) {
     }
 }
 
-fn decompor(
-    linha: &str,
-    base: usize,
-    n: usize,
-    inicio: usize,
-    mi: usize,
-    mf: usize,
-    ff: usize,
-) -> Link {
+fn decompor(linha: &str, base: usize, n: usize, mi: usize, mf: usize) -> Link {
     let miolo = &linha[mi..mf];
     // Separador: o primeiro `|`, que leva a `\` colada antes dele (`\|`, de
     // tabela) como parte de si. Uma `\|` mais adiante, depois de um `|` simples,
@@ -116,7 +103,6 @@ fn decompor(
     let sub_ini = corpo.find(['#', '^']).unwrap_or(corpo.len());
     let r = |a: usize, z: usize| base + mi + a..base + mi + z;
     Link {
-        full: base + inicio..base + ff,
         inner: base + mi..base + mf,
         target: r(0, sub_ini),
         sub: r(sub_ini, corpo_fim),
