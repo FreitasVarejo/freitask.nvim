@@ -376,4 +376,29 @@ mod tests {
         assert_eq!(idx.por_id("d1").len(), 1);
         assert_eq!(idx.mostradas(&v, "p", d(TODAY)), 4);
     }
+
+    #[test]
+    fn entrada_datada_pede_o_marcador_a_data_e_o_travessao() {
+        assert!(eh_entrada_datada("- 2026-11-18 — x"));
+        assert!(!eh_entrada_datada("- item sem data"));
+        assert!(!eh_entrada_datada("- 2026-11-18 x"));
+        assert!(!eh_entrada_datada("2026-11-18 — x"));
+    }
+
+    #[test]
+    fn checklist_conta_o_item_no_fim_da_linha_e_ignora_o_que_nao_e_item() {
+        let corpo: Vec<String> = [
+            "- [ ]",
+            "- [x]",
+            "- [X]",
+            "- [ ] com texto",
+            "- [x] feito com texto",
+            "- [[link]]",
+            "- [y] outra letra",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(checklist(&corpo), (3, 5));
+    }
 }
