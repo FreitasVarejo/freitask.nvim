@@ -863,4 +863,67 @@ mod tests {
             ])
         );
     }
+
+    #[test]
+    fn splice_ate_a_ultima_linha_troca_o_resto_sem_panic() {
+        assert_eq!(
+            splice(&v(&["a", "b", "c"]), 1, 2, &v(&["X"])),
+            v(&["a", "X"])
+        );
+        // `e` além do fim: o mesmo, a faixa é só aparada.
+        assert_eq!(splice(&v(&["a", "b"]), 1, 2, &v(&["X"])), v(&["a", "X"]));
+    }
+
+    #[test]
+    fn chave_da_linha_so_aceita_letra_digito_underscore_e_hifen() {
+        assert_eq!(chave_da_linha("due_date: x"), Some("due_date"));
+        assert_eq!(chave_da_linha("a-b: x"), Some("a-b"));
+        assert_eq!(chave_da_linha("a1: x"), Some("a1"));
+        assert_eq!(chave_da_linha("a b: c"), None);
+        assert_eq!(chave_da_linha(":x"), None);
+        assert_eq!(chave_da_linha("sem dois pontos"), None);
+    }
+
+    fn remover(k: &str) -> BTreeMap<String, Option<String>> {
+        BTreeMap::from([(k.to_string(), None)])
+    }
+
+    #[test]
+    fn frontmatter_que_esvazia_leva_a_linha_em_branco_que_o_seguia() {
+        let mut l = v(&["---", "k: 1", "---", "", "> [!todo] T"]);
+        assert!(set_frontmatter(&mut l, &remover("k")));
+        assert_eq!(l, v(&["> [!todo] T"]));
+        // Só uma: a segunda em branco é do arquivo.
+        let mut l = v(&["---", "k: 1", "---", "", "", "x"]);
+        assert!(set_frontmatter(&mut l, &remover("k")));
+        assert_eq!(l, v(&["", "x"]));
+    }
+
+    #[test]
+    fn frontmatter_que_esvazia_deixa_a_linha_de_conteudo_que_o_seguia() {
+        let mut l = v(&["---", "k: 1", "---", "> [!todo] T", "> [[x]]"]);
+        assert!(set_frontmatter(&mut l, &remover("k")));
+        assert_eq!(l, v(&["> [!todo] T", "> [[x]]"]));
+    }
+
+    #[test]
+    fn frontmatter_que_esvazia_no_fim_do_arquivo_some_sem_panic() {
+        let mut l = v(&["---", "k: 1", "---"]);
+        assert!(set_frontmatter(&mut l, &remover("k")));
+        assert!(l.is_empty());
+        let mut l = v(&["---", "k: 1", "---", ""]);
+        assert!(set_frontmatter(&mut l, &remover("k")));
+        assert!(l.is_empty());
+    }
+
+    #[test]
+    fn update_frontmatter_key_nao_toca_a_chave_de_mesmo_tamanho_nem_da_panic_em_linha_curta() {
+        let mut l = v(&["---", "done: x", "date: y", "---"]);
+        assert!(update_frontmatter_key(&mut l, "date", "z"));
+        assert_eq!(l, v(&["---", "done: x", "date: z", "---"]));
+        // Linha mais curta que a chave, antes dela.
+        let mut l = v(&["---", "a:", "date: y", "---"]);
+        assert!(update_frontmatter_key(&mut l, "date", "z"));
+        assert_eq!(l, v(&["---", "a:", "date: z", "---"]));
+    }
 }

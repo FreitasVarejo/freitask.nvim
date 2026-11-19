@@ -523,4 +523,17 @@ mod tests {
         assert_eq!(out, blk);
         assert_eq!(parse_block(&vo, &out).status_num, 0);
     }
+
+    #[test]
+    fn texto_de_status_depois_do_tipo_na_linha_1_nao_vira_titulo() {
+        let vo = Vocab::default();
+        for status in ["3 - Backlog", "1 - Não iniciada"] {
+            let m = parse_block(&vo, &v(&[&format!("> [!todo] {status}"), "> [[x]]"]));
+            assert_eq!(m.title, "", "{status}");
+            assert_eq!(m.status_num, fase(&vo, "todo"));
+            assert_eq!(m.id, "x");
+        }
+        let m = parse_block(&vo, &v(&["> [!todo] 3 e meio", "> [[x]]"]));
+        assert_eq!(m.title, "3 e meio", "só o formato de status é descartado");
+    }
 }
