@@ -456,4 +456,70 @@ mod tests {
         assert!(scan("[[aberto").is_empty());
         assert_eq!(scan("[[a]] [[b").len(), 1);
     }
+
+    #[test]
+    fn colchete_solto_no_fim_ou_no_meio_nao_e_link_nem_da_panic() {
+        assert!(scan("a [").is_empty());
+        assert!(scan("[").is_empty());
+        assert!(scan("x [a]] y").is_empty());
+    }
+
+    #[test]
+    fn o_miolo_vai_ate_o_primeiro_fechamento_e_o_scan_segue_depois_dele() {
+        let texto = "[[x[[y]]";
+        let links = scan(texto);
+        assert_eq!(links.len(), 1);
+        assert_eq!(&texto[links[0].inner.clone()], "x[[y");
+        assert_eq!(&texto[links[0].target.clone()], "x[[y");
+        let texto = "[[x[[y]] [[z]]";
+        let alvos: Vec<&str> = scan(texto)
+            .iter()
+            .map(|l| &texto[l.target.clone()])
+            .collect();
+        assert_eq!(alvos, vec!["x[[y", "z"]);
+    }
+
+    #[test]
+    fn a_crase_dentro_do_link_ja_foi_consumida_e_nao_abre_code_span() {
+        // Se o scan voltasse para dentro do link, a crase de `a`` pareava com a
+        // do fim da linha e escondia o `[[b]]`.
+        let texto = "[[a`]] [[b]] `";
+        let alvos: Vec<&str> = scan(texto)
+            .iter()
+            .map(|l| &texto[l.target.clone()])
+            .collect();
+        assert_eq!(alvos, vec!["a`", "b"]);
+    }
+
+    #[test]
+    fn o_separador_e_o_primeiro_pipe_e_leva_a_barra_so_quando_ela_vem_logo_antes() {
+        let partes = |texto: &str| {
+            let l = &scan(texto)[0];
+            (
+                texto[l.target.clone()].to_string(),
+                texto[l.sep.clone()].to_string(),
+                texto[l.alias.clone()].to_string(),
+                l.sep.clone(),
+            )
+        };
+        // O `\|` que vem depois do `|` simples é parte do alias.
+        assert_eq!(
+            partes("[[a|b\\|c]]"),
+            ("a".into(), "|".into(), "b\\|c".into(), 3..4)
+        );
+        assert_eq!(
+            partes("[[a\\|b]]"),
+            ("a".into(), "\\|".into(), "b".into(), 3..5)
+        );
+        assert_eq!(
+            partes("[[|x]]"),
+            (String::new(), "|".into(), "x".into(), 2..3)
+        );
+        assert_eq!(
+            partes("[[a|b]]"),
+            ("a".into(), "|".into(), "b".into(), 3..4)
+        );
+        let sem = &scan("[[a#h]]")[0];
+        assert!(sem.sep.is_empty() && sem.alias.is_empty());
+    }
 }
