@@ -1,5 +1,13 @@
 # Catraca de mutação (spec §3.6). Gravado por scripts/mutantes.sh --gravar.
 # Cada sobrevivente fora do core fica listado; linhas 'justificado: <mutante> -- <porquê>'
 # explicam os que não valem um teste. O auditor lê as justificativas.
-resto_missed 0
+resto_missed 8
 core_missed 0
+justificado: crates/freitask/src/cli.rs:740:82: replace > with >= in gramatica -- equivalente: no Cli::command() sem build só as flags com num_args = 0..=1 explícito têm Some (máximo 1); as bool têm None, então > 0 e >= 0 dão o mesmo (decisão 72)
+justificado: crates/freitask/src/usage.rs:152:15: replace > with >= in trecho -- equivalente: a linha 0 do USAGE não começa com "  freitask ", então o recuo de ini nunca chega a 0 (decisão 72)
+justificado: crates/freitask/src/usage.rs:156:19: replace < with <= in trecho -- equivalente: todo bloco do USAGE termina em linha em branco antes do fim, então fim + 1 nunca chega a len (decisão 72)
+justificado: crates/freitask/src/usage.rs:156:15: replace + with - in trecho -- equivalente: a condição fica sempre verdadeira e quem para o laço é a linha em branco, que todo bloco do USAGE tem (decisão 72)
+justificado: crates/freitask/src/usage.rs:156:15: replace + with * in trecho -- equivalente: idem, fim < len é sempre verdadeiro e a linha em branco para o laço (decisão 72)
+justificado: crates/freitask/src/tui/laco.rs:36:13: delete match arm Event::Resize(largura, altura) in laco -- equivalente: o estado ignora Evento::Resize, o preview pendente já é pedido no mesmo processar, e o terminal.draw redimensiona sozinho (decisão 72)
+justificado: crates/freitask/src/tui/laco.rs:27:34: replace match guard tecla.kind == KeyEventKind::Press with true in laco -- equivalente no Unix: sem REPORT_EVENT_TYPES, que o ratatui::try_init não liga, o crossterm só entrega Press (decisão 72)
+justificado: crates/freitask/src/tui/sessao.rs:115:9: replace Sessao::redimensionou with () -- equivalente: o mesmo do braço Resize do laço; o estado ignora o evento (decisão 72)
