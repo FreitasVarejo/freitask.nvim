@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
+use similar::{Algorithm, DiffOp, capture_diff_slices};
 
 use crate::executar::Saida;
 
@@ -215,19 +216,21 @@ pub fn passo(
                     out.push(mk("stdout".into(), format!("achado só em B: {x}")));
                 }
                 let (ra, rb) = (ra.join("\n"), rb.join("\n"));
-                if ra != rb {
-                    out.push(mk("stdout".into(), resumo_diff(&ra, &rb)));
+                for d in diferencas_de_linhas(&ra, &rb) {
+                    out.push(mk("stdout".into(), d));
                 }
-            } else if sa != sb {
-                out.push(mk("stdout".into(), resumo_diff(&sa, &sb)));
+            } else {
+                for d in diferencas_de_linhas(&sa, &sb) {
+                    out.push(mk("stdout".into(), d));
+                }
             }
         }
     }
 
     let ea = normalizar(&a.stderr, home_a, home_b);
     let eb = normalizar(&b.stderr, home_a, home_b);
-    if ea != eb {
-        out.push(mk("stderr".into(), resumo_diff(&ea, &eb)));
+    for d in diferencas_de_linhas(&ea, &eb) {
+        out.push(mk("stderr".into(), d));
     }
     out
 }
@@ -295,29 +298,80 @@ fn curto(v: &Value) -> String {
     }
 }
 
-/// Um resumo legível da primeira linha que difere.
-pub fn resumo_diff(a: &str, b: &str) -> String {
+/// Uma mensagem por linha que difere entre `a` e `b`, vazia se os textos são
+/// iguais. O pareamento vem de um diff de verdade (Myers), e não da posição:
+/// uma linha inserida não desloca as seguintes nem as marca como diferentes.
+///
+/// Formato, o de antes da lista de linhas inteira:
+/// - linha trocada: `linha N: A="…" B="…"`, com N o número da linha em A; num
+///   trecho que troca k linhas por m, as `min(k, m)` primeiras se pareiam em
+///   ordem e as que sobram contam como a mais;
+/// - linha que só um lado tem: `N linhas em A, M em B; a primeira a mais em
+///   <lado>: "…"`, com N e M o total de linhas de cada fluxo. Cada linha a mais
+///   gera a sua; "a primeira" é só o texto que as regras da lista já casam.
+pub fn diferencas_de_linhas(a: &str, b: &str) -> Vec<String> {
     let la: Vec<&str> = a.lines().collect();
     let lb: Vec<&str> = b.lines().collect();
-    for (i, (x, y)) in la.iter().zip(lb.iter()).enumerate() {
-        if x != y {
-            return format!("linha {}: A={:?} B={:?}", i + 1, trunc(x), trunc(y));
-        }
-    }
-    if la.len() != lb.len() {
-        let (lado, extra) = if la.len() > lb.len() {
-            ("A", la[lb.len()])
-        } else {
-            ("B", lb[la.len()])
-        };
-        return format!(
+    let a_mais = |lado: &str, linha: &str| {
+        format!(
             "{} linhas em A, {} em B; a primeira a mais em {lado}: {:?}",
             la.len(),
             lb.len(),
-            trunc(extra)
-        );
+            trunc(linha)
+        )
+    };
+    let mut out = Vec::new();
+    for op in capture_diff_slices(Algorithm::Myers, &la, &lb) {
+        match op {
+            DiffOp::Equal { .. } => {}
+            DiffOp::Delete {
+                old_index, old_len, ..
+            } => out.extend(
+                la[old_index..old_index + old_len]
+                    .iter()
+                    .map(|l| a_mais("A", l)),
+            ),
+            DiffOp::Insert {
+                new_index, new_len, ..
+            } => out.extend(
+                lb[new_index..new_index + new_len]
+                    .iter()
+                    .map(|l| a_mais("B", l)),
+            ),
+            DiffOp::Replace {
+                old_index,
+                old_len,
+                new_index,
+                new_len,
+            } => {
+                let pares = old_len.min(new_len);
+                for k in 0..pares {
+                    out.push(format!(
+                        "linha {}: A={:?} B={:?}",
+                        old_index + k + 1,
+                        trunc(la[old_index + k]),
+                        trunc(lb[new_index + k])
+                    ));
+                }
+                out.extend(
+                    la[old_index + pares..old_index + old_len]
+                        .iter()
+                        .map(|l| a_mais("A", l)),
+                );
+                out.extend(
+                    lb[new_index + pares..new_index + new_len]
+                        .iter()
+                        .map(|l| a_mais("B", l)),
+                );
+            }
+        }
     }
-    format!("A={:?} B={:?}", trunc(a), trunc(b))
+    // Textos diferentes com as mesmas linhas: só o `\n` final ou o CR de um
+    // CRLF (o `lines()` os engole).
+    if out.is_empty() && a != b {
+        out.push(format!("A={:?} B={:?}", trunc(a), trunc(b)));
+    }
+    out
 }
 
 fn trunc(s: &str) -> String {
@@ -418,5 +472,101 @@ mod tests {
             ]
         );
         assert_eq!(resto, vec!["", "2 achado(s), 1 pendente(s)."]);
+    }
+
+    fn linhas(l: &[&str]) -> String {
+        l.join("\n")
+    }
+
+    #[test]
+    fn texto_igual_nao_tem_diferenca() {
+        assert!(diferencas_de_linhas("a\nb\n", "a\nb\n").is_empty());
+        assert!(diferencas_de_linhas("", "").is_empty());
+    }
+
+    #[test]
+    fn cada_linha_trocada_e_uma_diferenca_com_o_numero_dela_em_a() {
+        let a = linhas(&["um", "dois", "tres", "quatro", "cinco"]);
+        let b = linhas(&["um", "DOIS", "tres", "quatro", "CINCO"]);
+        assert_eq!(
+            diferencas_de_linhas(&a, &b),
+            vec![
+                r#"linha 2: A="dois" B="DOIS""#,
+                r#"linha 5: A="cinco" B="CINCO""#,
+            ]
+        );
+    }
+
+    #[test]
+    fn linha_inserida_no_meio_nao_desloca_as_seguintes() {
+        let a = linhas(&["um", "dois", "tres", "quatro"]);
+        let b = linhas(&["um", "dois", "NOVA", "tres", "quatro"]);
+        assert_eq!(
+            diferencas_de_linhas(&a, &b),
+            vec![r#"4 linhas em A, 5 em B; a primeira a mais em B: "NOVA""#]
+        );
+        // E o inverso: a linha sumiu de B.
+        assert_eq!(
+            diferencas_de_linhas(&b, &a),
+            vec![r#"5 linhas em A, 4 em B; a primeira a mais em A: "NOVA""#]
+        );
+    }
+
+    #[test]
+    fn diferenca_no_fim_depois_de_uma_coberta_no_comeco_aparece() {
+        // O caso da brecha: a linha 3 difere de um jeito conhecido e a 10 de
+        // um jeito novo; as duas saem, uma diferença cada.
+        let mut a: Vec<String> = (1..=10).map(|i| format!("l{i}")).collect();
+        let mut b = a.clone();
+        a[2] = "conhecida A".into();
+        b[2] = "conhecida B".into();
+        b[9] = "nova".into();
+        let (a, b) = (a.join("\n"), b.join("\n"));
+        assert_eq!(
+            diferencas_de_linhas(&a, &b),
+            vec![
+                r#"linha 3: A="conhecida A" B="conhecida B""#,
+                r#"linha 10: A="l10" B="nova""#,
+            ]
+        );
+    }
+
+    #[test]
+    fn varias_linhas_a_mais_geram_uma_diferenca_cada() {
+        let a = linhas(&["um"]);
+        let b = linhas(&["um", "dois", "tres"]);
+        assert_eq!(
+            diferencas_de_linhas(&a, &b),
+            vec![
+                r#"1 linhas em A, 3 em B; a primeira a mais em B: "dois""#,
+                r#"1 linhas em A, 3 em B; a primeira a mais em B: "tres""#,
+            ]
+        );
+        // Lado vazio: o formato que a D1 e a D10 casam hoje.
+        assert_eq!(
+            diferencas_de_linhas("", "aviso"),
+            vec![r#"0 linhas em A, 1 em B; a primeira a mais em B: "aviso""#]
+        );
+    }
+
+    #[test]
+    fn trecho_trocado_de_tamanhos_diferentes_pareia_em_ordem_e_sobra_a_mais() {
+        let a = linhas(&["x", "a1", "a2", "y"]);
+        let b = linhas(&["x", "b1", "y"]);
+        assert_eq!(
+            diferencas_de_linhas(&a, &b),
+            vec![
+                r#"linha 2: A="a1" B="b1""#,
+                r#"4 linhas em A, 3 em B; a primeira a mais em A: "a2""#,
+            ]
+        );
+    }
+
+    #[test]
+    fn so_o_lf_final_ou_o_cr_cai_no_resumo_do_texto_inteiro() {
+        assert_eq!(
+            diferencas_de_linhas("a\nb\n", "a\r\nb"),
+            vec![r#"A="a\nb\n" B="a\r\nb""#]
+        );
     }
 }
