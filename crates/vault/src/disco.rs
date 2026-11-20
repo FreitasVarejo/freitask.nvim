@@ -67,28 +67,11 @@ impl Disco for Real {
     }
 
     fn mover(&self, de: &Path, para: &Path) -> io::Result<()> {
-        use rustix::fs::{CWD, RenameFlags, renameat_with};
-        match renameat_with(CWD, de, CWD, para, RenameFlags::NOREPLACE) {
-            Ok(()) => Ok(()),
-            // Sistema de arquivos sem `RENAME_NOREPLACE`: o `link` também
-            // recusa destino que existe, e o `unlink` tira o nome velho.
-            Err(e) if e == rustix::io::Errno::INVAL || e == rustix::io::Errno::NOSYS => {
-                std::fs::hard_link(de, para)?;
-                std::fs::remove_file(de)
-            }
-            Err(e) => Err(e.into()),
-        }
+        mover_com(renomear_sem_sobrescrever, de, para)
     }
 
     fn mover_pasta(&self, de: &Path, para: &Path) -> io::Result<()> {
-        use rustix::fs::{CWD, RenameFlags, renameat_with};
-        match renameat_with(CWD, de, CWD, para, RenameFlags::NOREPLACE) {
-            Ok(()) => Ok(()),
-            Err(e) if e == rustix::io::Errno::INVAL || e == rustix::io::Errno::NOSYS => {
-                mover_pasta_sem_noreplace(de, para)
-            }
-            Err(e) => Err(e.into()),
-        }
+        mover_pasta_com(renomear_sem_sobrescrever, de, para)
     }
 
     fn fsync_dir(&self, p: &Path) -> io::Result<()> {
@@ -101,6 +84,49 @@ impl Disco for Real {
 
     fn criar_dir(&self, p: &Path) -> io::Result<()> {
         std::fs::create_dir_all(p)
+    }
+}
+
+/// O `rename` que recusa destino que existe (`RENAME_NOREPLACE`).
+fn renomear_sem_sobrescrever(de: &Path, para: &Path) -> rustix::io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, de, CWD, para, RenameFlags::NOREPLACE)
+}
+
+/// O erro de um sistema de arquivos sem `RENAME_NOREPLACE`.
+fn sem_noreplace(e: rustix::io::Errno) -> bool {
+    e == rustix::io::Errno::INVAL || e == rustix::io::Errno::NOSYS
+}
+
+/// O `Disco::mover` com o `rename` sem sobrescrever vindo de fora, para o
+/// plano B poder ser exercitado num sistema de arquivos que tem a flag.
+fn mover_com(
+    renomear: impl FnOnce(&Path, &Path) -> rustix::io::Result<()>,
+    de: &Path,
+    para: &Path,
+) -> io::Result<()> {
+    match renomear(de, para) {
+        Ok(()) => Ok(()),
+        // Sistema de arquivos sem `RENAME_NOREPLACE`: o `link` também
+        // recusa destino que existe, e o `unlink` tira o nome velho.
+        Err(e) if sem_noreplace(e) => {
+            std::fs::hard_link(de, para)?;
+            std::fs::remove_file(de)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// O `Disco::mover_pasta`, com o `rename` de fora pela mesma razão de `mover_com`.
+fn mover_pasta_com(
+    renomear: impl FnOnce(&Path, &Path) -> rustix::io::Result<()>,
+    de: &Path,
+    para: &Path,
+) -> io::Result<()> {
+    match renomear(de, para) {
+        Ok(()) => Ok(()),
+        Err(e) if sem_noreplace(e) => mover_pasta_sem_noreplace(de, para),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -379,5 +405,68 @@ mod tests {
             let erro = r[passo - 1].as_ref().unwrap_err().to_string();
             assert_eq!(erro, format!("falha injetada no passo {passo}"));
         }
+    }
+
+    #[test]
+    fn mover_com_cai_no_link_so_quando_falta_noreplace() {
+        use rustix::io::Errno;
+        let dir = tempfile::tempdir().unwrap();
+        let (de, para) = (dir.path().join("de"), dir.path().join("para"));
+        for e in [Errno::INVAL, Errno::NOSYS] {
+            std::fs::write(&de, b"x").unwrap();
+            mover_com(|_, _| Err(e), &de, &para).unwrap();
+            assert!(!de.exists(), "{e:?}: o nome velho sai");
+            assert_eq!(std::fs::read(&para).unwrap(), b"x", "{e:?}");
+            std::fs::remove_file(&para).unwrap();
+        }
+        // Qualquer outro erro sobe, sem tentar o plano B.
+        std::fs::write(&de, b"x").unwrap();
+        let e = mover_com(|_, _| Err(Errno::ACCESS), &de, &para).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+        assert!(de.exists());
+        assert!(!para.exists());
+        // O plano B também recusa destino que existe.
+        std::fs::write(&para, b"o").unwrap();
+        let e = mover_com(|_, _| Err(Errno::INVAL), &de, &para).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&para).unwrap(), b"o");
+        assert!(de.exists());
+        // Sem erro, só o `rename` de fora roda.
+        std::fs::remove_file(&para).unwrap();
+        mover_com(|_, _| Ok(()), &de, &para).unwrap();
+        assert!(de.exists());
+        assert!(!para.exists());
+    }
+
+    #[test]
+    fn mover_pasta_com_cai_no_plano_b_so_quando_falta_noreplace() {
+        use rustix::io::Errno;
+        let dir = tempfile::tempdir().unwrap();
+        let (de, para) = (dir.path().join("de"), dir.path().join("para"));
+        for e in [Errno::INVAL, Errno::NOSYS] {
+            std::fs::create_dir(&de).unwrap();
+            std::fs::write(de.join("x"), b"x").unwrap();
+            mover_pasta_com(|_, _| Err(e), &de, &para).unwrap();
+            assert!(!de.exists(), "{e:?}: a pasta velha sai");
+            assert_eq!(std::fs::read(para.join("x")).unwrap(), b"x", "{e:?}");
+            std::fs::rename(&para, &de).unwrap();
+            std::fs::remove_dir_all(&de).unwrap();
+        }
+        // Qualquer outro erro sobe, sem tentar o plano B.
+        std::fs::create_dir(&de).unwrap();
+        let e = mover_pasta_com(|_, _| Err(Errno::ACCESS), &de, &para).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied);
+        assert!(de.is_dir());
+        assert!(!para.exists());
+        // O plano B também recusa destino que existe.
+        std::fs::create_dir(&para).unwrap();
+        let e = mover_pasta_com(|_, _| Err(Errno::INVAL), &de, &para).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert!(de.is_dir());
+        // Sem erro, só o `rename` de fora roda.
+        std::fs::remove_dir(&para).unwrap();
+        mover_pasta_com(|_, _| Ok(()), &de, &para).unwrap();
+        assert!(de.is_dir());
+        assert!(!para.exists());
     }
 }
