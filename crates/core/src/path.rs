@@ -160,6 +160,16 @@ mod tests {
     }
 
     #[test]
+    fn kebab_dobra_cada_linha_da_tabela_de_acentos() {
+        // Uma letra de cada braço de `dobra_acento`: sem o braço, a letra
+        // não é ASCII e some do id ("Café" viraria `caf`).
+        assert_eq!(
+            kebab("Pé Íris Ótimo Último Ñandu"),
+            "pe-iris-otimo-ultimo-nandu"
+        );
+    }
+
+    #[test]
     fn kebab_descarta_pontuacao_e_colapsa_separadores() {
         assert_eq!(kebab("Fix: the thing!"), "fix-the-thing");
         assert_eq!(kebab("  foo   bar  "), "foo-bar");
