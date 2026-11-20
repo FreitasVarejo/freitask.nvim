@@ -14,6 +14,8 @@ PROPTEST_CASES ?= 256
 export PROPTEST_CASES
 
 BIN := target/debug/freitask
+# Jobs do cargo-mutants: 4 no notebook; menos onde a máquina engasga (pi01, 19/11).
+MUTANTS_JOBS ?= 4
 ORACULO := target/oraculo
 
 .PHONY: check test test-longo aceite oraculo diff diff-oraculo mutantes portoes congelar baseline build help
@@ -71,7 +73,7 @@ mutantes: build
 	@# contra todo mutante (decisão 70). Com +C o reflink falha e ele cai na
 	@# cópia comum. Fora de btrfs o chattr não se aplica.
 	-@chattr +C target/tmp 2>/dev/null
-	TMPDIR=$(CURDIR)/target/tmp cargo mutants --workspace --jobs 4 --output target/mutants $(MUTANTS_ARGS)
+	TMPDIR=$(CURDIR)/target/tmp cargo mutants --workspace --jobs $(MUTANTS_JOBS) --output target/mutants $(MUTANTS_ARGS)
 	scripts/mutantes.sh --conferir
 
 ## portoes     tudo acima + hash de tests/aceite + catraca; grava PORTOES.md
