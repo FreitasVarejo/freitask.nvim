@@ -209,6 +209,82 @@ mod tests {
         v
     }
 
+    /// Um disco que delega ao `Real` e anota cada `fsync_dir`.
+    #[derive(Default)]
+    struct AnotaFsync(std::cell::RefCell<Vec<std::path::PathBuf>>);
+
+    impl Disco for AnotaFsync {
+        fn ler(&self, p: &Path) -> std::io::Result<Option<Vec<u8>>> {
+            Real.ler(p)
+        }
+        fn escrever(&self, p: &Path, bytes: &[u8]) -> std::io::Result<()> {
+            Real.escrever(p, bytes)
+        }
+        fn herdar_permissoes(&self, de: &Path, para: &Path) -> std::io::Result<()> {
+            Real.herdar_permissoes(de, para)
+        }
+        fn fsync(&self, p: &Path) -> std::io::Result<()> {
+            Real.fsync(p)
+        }
+        fn renomear(&self, de: &Path, para: &Path) -> std::io::Result<()> {
+            Real.renomear(de, para)
+        }
+        fn mover(&self, de: &Path, para: &Path) -> std::io::Result<()> {
+            Real.mover(de, para)
+        }
+        fn mover_pasta(&self, de: &Path, para: &Path) -> std::io::Result<()> {
+            Real.mover_pasta(de, para)
+        }
+        fn fsync_dir(&self, p: &Path) -> std::io::Result<()> {
+            self.0.borrow_mut().push(p.to_path_buf());
+            Real.fsync_dir(p)
+        }
+        fn apagar(&self, p: &Path) -> std::io::Result<()> {
+            Real.apagar(p)
+        }
+        fn criar_dir(&self, p: &Path) -> std::io::Result<()> {
+            Real.criar_dir(p)
+        }
+    }
+
+    #[test]
+    fn mover_sincroniza_as_duas_pastas_so_quando_sao_diferentes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::create_dir(&a).unwrap();
+        std::fs::create_dir(&b).unwrap();
+        std::fs::write(a.join("x.md"), b"x").unwrap();
+
+        let disco = AnotaFsync::default();
+        mover(&disco, &a.join("x.md"), &b.join("x.md"), b"x").unwrap();
+        assert_eq!(
+            *disco.0.borrow(),
+            [b.clone(), a.clone()],
+            "pastas diferentes"
+        );
+
+        let disco = AnotaFsync::default();
+        mover(&disco, &b.join("x.md"), &b.join("y.md"), b"x").unwrap();
+        assert_eq!(
+            *disco.0.borrow(),
+            vec![b.clone()],
+            "mesma pasta: um fsync só"
+        );
+
+        std::fs::create_dir(a.join("p")).unwrap();
+        let disco = AnotaFsync::default();
+        mover_pasta(&disco, &a.join("p"), &b.join("p")).unwrap();
+        assert_eq!(
+            *disco.0.borrow(),
+            [b.clone(), a.clone()],
+            "pasta, diferentes"
+        );
+
+        let disco = AnotaFsync::default();
+        mover_pasta(&disco, &b.join("p"), &b.join("q")).unwrap();
+        assert_eq!(*disco.0.borrow(), vec![b], "pasta, mesma pasta");
+    }
+
     #[test]
     fn grava_arquivo_novo_e_nao_deixa_temporario() {
         let dir = tempfile::tempdir().unwrap();
