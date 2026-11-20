@@ -1095,6 +1095,14 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
       todo inviável cujo log não tem erro de compilação roda de novo com
       `--re`.
 
+    - **A receita `mutantes` do `Makefile` aceita as saídas 2 e 3 do
+      cargo-mutants (dono, 20/11).** Ele sai com 2 se sobra `missed` e com
+      3 se há timeout, sem ler o baseline. O make parava ali e nunca
+      chegava ao `scripts/mutantes.sh --conferir`, que é o juiz da §3.6.
+      Com os justificados da 72 no baseline, o portão nunca ficaria verde.
+      As outras saídas, como 1 (uso) e 4 (linha de base falhou), continuam
+      derrubando o portão.
+
     Medido em 20/11: a rodada terminou em 78 min no notebook, e o core
     ficou com zero sobreviventes. O `--re` só no `freitask-vault`, depois
     dos testes, deu 82 mutantes: 79 caught, 3 unviable e 0 missed.
