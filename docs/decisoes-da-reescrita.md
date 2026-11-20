@@ -1066,6 +1066,39 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     com ressalvas, e as três que pediam regra mais estreita entraram como
     descrito acima. Quem aplica a lista é o dono.
 
+75. **O fechamento da mutação da fatia 11 achou 18 sobreviventes que nenhuma
+    rodada tinha medido, e todos viraram teste (dono, 20/11).**
+    - **Os 5 do core estão em `path.rs::dobra_acento`.** São os braços `é`,
+      `í`, `ó`, `ú` e `ñ`. Sem eles, "Café" vira `caf`, e os testes só
+      passavam pelo `á` e pelo `ç`. O teste novo dobra uma letra de cada
+      braço.
+    - **Os 13 do `crates/vault` vêm das fatias 3 e 4.** Nenhuma rodada
+      anterior, nem a de 11/11, chegou a esse crate. Eles ficam em três
+      pontos que o teste não provoca num sistema de arquivos comum:
+      - o plano B do `Disco::mover` e do `mover_pasta`, quando falta
+        `RENAME_NOREPLACE` (`EINVAL` ou `NOSYS`);
+      - o fsync da pasta de origem em `escrita::mover`;
+      - a guarda `WOULDBLOCK || INTR` do laço da trava.
+      O corte é o mesmo da 72: a chamada ao sistema vira parâmetro
+      (`mover_com`, `mover_pasta_com`, `esperar`), e o teste passa uma
+      closure que devolve o erro. O fsync é conferido por um `Disco` de
+      teste que anota as pastas. Não há `justificado:`, porque é o código
+      que roda nos sistemas de arquivos estranhos onde o vault pode morar
+      (FUSE, rede, drvfs).
+    - **A rodada não cabe no pi01.** Ele caiu duas vezes, por stalls de RCU
+      até o watchdog, mesmo com 2 jobs e `CPUQuota=200%`. No notebook o
+      serviço precisa de `OOMPolicy=continue`: o mutante `texto.rs:46:38`
+      (`i + 1` → `i - 1` em `Doc::parse`) empilha linhas sem fim, e sem a
+      política o kernel derruba a rodada inteira em vez de só o binário do
+      teste. Um teto baixo de memória pode matar o `ld` e gerar um
+      `unviable` falso, que o `--iterate` não refaz. Ao fechar a rodada,
+      todo inviável cujo log não tem erro de compilação roda de novo com
+      `--re`.
+
+    Medido em 20/11: a rodada terminou em 78 min no notebook, e o core
+    ficou com zero sobreviventes. O `--re` só no `freitask-vault`, depois
+    dos testes, deu 82 mutantes: 79 caught, 3 unviable e 0 missed.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
