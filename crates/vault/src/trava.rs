@@ -71,9 +71,25 @@ pub fn tomar(caminho: &Path, espera: Duration) -> Result<Trava, ErroTrava> {
         .write(true)
         .open(caminho)
         .map_err(io)?;
+    esperar(
+        |a| flock(a, FlockOperation::NonBlockingLockExclusive),
+        arquivo,
+        caminho,
+        espera,
+    )
+}
+
+/// O laço de `tomar`, com a tentativa de `flock` vinda de fora para os erros
+/// que o kernel não provoca sob demanda poderem ser exercitados.
+fn esperar(
+    mut tentar: impl FnMut(&std::fs::File) -> rustix::io::Result<()>,
+    arquivo: std::fs::File,
+    caminho: &Path,
+    espera: Duration,
+) -> Result<Trava, ErroTrava> {
     let inicio = Instant::now();
     loop {
-        match flock(&arquivo, FlockOperation::NonBlockingLockExclusive) {
+        match tentar(&arquivo) {
             Ok(()) => return Ok(Trava { _arquivo: arquivo }),
             Err(e) if e == rustix::io::Errno::WOULDBLOCK || e == rustix::io::Errno::INTR => {
                 if inicio.elapsed() >= espera {
@@ -81,7 +97,7 @@ pub fn tomar(caminho: &Path, espera: Duration) -> Result<Trava, ErroTrava> {
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Err(e) => return Err(io(e.into())),
+            Err(e) => return Err(ErroTrava::Io(caminho.to_path_buf(), e.into())),
         }
     }
 }
@@ -133,5 +149,32 @@ mod tests {
         assert!(matches!(e, ErroTrava::Io(..)));
         assert_eq!(e.codigo(), 1);
         assert!(e.to_string().starts_with("não consegui abrir o lock "));
+    }
+
+    #[test]
+    fn esperar_repete_em_wouldblock_e_intr_e_sobe_o_resto_na_hora() {
+        use rustix::io::Errno;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("lock");
+        let abrir = || std::fs::File::create(&p).unwrap();
+        for transitorio in [Errno::INTR, Errno::WOULDBLOCK] {
+            let mut vezes = 0;
+            let r = esperar(
+                |_| {
+                    vezes += 1;
+                    if vezes == 1 { Err(transitorio) } else { Ok(()) }
+                },
+                abrir(),
+                &p,
+                ESPERA,
+            );
+            assert!(r.is_ok(), "{transitorio:?}");
+            assert_eq!(vezes, 2, "{transitorio:?}");
+        }
+        let inicio = Instant::now();
+        let e = esperar(|_| Err(Errno::BADF), abrir(), &p, ESPERA).unwrap_err();
+        assert!(inicio.elapsed() < Duration::from_secs(1), "não espera");
+        assert!(matches!(&e, ErroTrava::Io(q, _) if q == &p), "{e:?}");
+        assert_eq!(e.codigo(), 1);
     }
 }
