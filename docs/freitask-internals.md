@@ -138,16 +138,6 @@ alcançam em processo) e o binário (`main.rs`, que despacha para `cli`).
   caminho, então não há subprocesso e não há segunda cópia de regra. Regra nova
   vai no `core`; `cli` e `tui` só traduzem.
 
-## Até o cutover
-
-Enquanto a branch `reescrever-o-freitask` não entra em `main`, `lua/` continua
-sendo o freitask instalado: não se muda comportamento nele. O **oráculo** do
-`make diff` é a tag `oraculo-lua`, num worktree que o `make oraculo` garante
-(decisão 74), e não o `lua/` do repo. `tui/` da raiz (a TUI antiga, que chama a CLI instalada) e os
-`tests/*.lua` com `tests/run.sh` e `tests/runner.lua` ficam como estão. O que
-sai no cutover está na §6.1 da spec. Os portões dessas pastas seguem no bloco de
-`docs/agents/verificacao.md`.
-
 ## Convenções
 
 - **Comentário responde "por quê", não "o quê".** O código já diz o que faz; o
@@ -172,7 +162,9 @@ aceite segue `docs/agents/aceite.md`. Onde cada camada mora:
 - **Aceite, congelado:** `tests/aceite/`. Roda o binário de verdade com `HOME`
   num diretório temporário.
 - **Diferencial contra o oráculo Lua:** `tests/diferencial/` (ver o `README.md`
-  dele). As divergências aprovadas estão em `tests/aceite/divergencias.toml`.
+  dele). O oráculo é a tag `oraculo-lua`, num worktree que o `make oraculo`
+  garante em `target/oraculo` (decisão 74). As divergências aprovadas estão em
+  `tests/aceite/divergencias.toml`.
 - **TUI:** teclas e propriedades de `update` em
   `crates/freitask/src/tui/estado/testes.rs` e
   `crates/freitask/src/tui/propriedades.rs`; o desenho, em `crates/freitask/src/tui/tela.rs` com os
@@ -199,6 +191,3 @@ mão (o runner não acusa seleção vazia). Por ordem:
 4. `make diff` quando muda comportamento observável da CLI (precisa de `nvim`
    no PATH)
 5. antes de fechar uma fatia, `make portoes` (grava o `PORTOES.md`)
-
-Quem mexer em `lua/` ou em `tui/` antes do cutover roda também os portões
-dessas pastas, que estão no bloco de `docs/agents/verificacao.md`.

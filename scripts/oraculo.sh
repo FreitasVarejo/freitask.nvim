@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Garante o worktree destacado da tag `oraculo-lua` em que o diferencial roda
-# o Lua (spec, §3.4): o `lua/` sai do `main` no cutover, e a tag é a única
+# o Lua (spec, §3.4): o `lua/` saiu do `main` no cutover, e a tag é a única
 # cópia do oráculo que sobra. Cria o worktree se não existir; se existir,
 # confere que está na tag e sem alteração. Nunca cai em silêncio no `lua/` do
 # repo: tag faltando, worktree em outro commit ou sujo é erro (saída 1).

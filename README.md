@@ -52,6 +52,3 @@ make portoes   # tudo isso, mais mutação e catracas; grava o PORTOES.md
 `tests/aceite/` e os snapshots não se editam nem se apagam (regra no
 [`AGENTS.md`](AGENTS.md)). `make diff` compara o binário com o oráculo Lua (a
 tag `oraculo-lua`) e precisa de `nvim` no PATH.
-
-Até o cutover, `lua/` e `tui/` seguem no repo como oráculo (ver "Até o cutover"
-em [`docs/freitask-internals.md`](docs/freitask-internals.md)).

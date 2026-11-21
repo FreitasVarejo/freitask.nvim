@@ -1,8 +1,7 @@
 # AGENTS.md — freitask.nvim
 
-O freitask: um binário Rust (workspace na raiz, `crates/`) que é a CLI e a TUI. Até o
-cutover, `lua/` e `tui/` ficam como oráculo (`docs/freitask-internals.md`, "Até o
-cutover").
+O freitask: um binário Rust (workspace na raiz, `crates/`) que é a CLI e a TUI. O
+oráculo do diferencial é a tag `oraculo-lua` (`docs/freitask-internals.md`, "Testes").
 
 - Antes de mexer no código: `docs/freitask-internals.md` — mapa dos módulos, regras
   de dependência e os portões antes de dar por pronto.
