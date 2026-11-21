@@ -1,4 +1,4 @@
-//! O texto de uso, byte a byte o de `lua/freitask/cli.lua` (spec §2.1): é o
+//! O texto de uso, byte a byte o de `lua/freitask/cli.lua` da tag `oraculo-lua` (spec §2.1): é o
 //! que `freitask help` imprime e o que o diferencial compara. `show`,
 //! `version` e `help --json` não entram nele de propósito: acrescentar linhas
 //! quebraria a paridade do `help`; eles estão em `docs/freitask.md`, em
