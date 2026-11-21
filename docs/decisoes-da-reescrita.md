@@ -1119,6 +1119,37 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
     ficou com zero sobreviventes. O `--re` só no `freitask-vault`, depois
     dos testes, deu 82 mutantes: 79 caught, 3 unviable e 0 missed.
 
+## Depois do cutover: o preview renderiza o markdown
+
+O desenho é o da task `preview-renderiza-markdown`
+(`~/ObsidianVault/projects/workflow-ia/tasks/preview-renderiza-markdown.md`,
+"Desenho fechado em 20/11" e Q6): o preview esconde as linhas 1 a 3 do bloco,
+interpreta wikilink, link, negrito, itálico, código, título e listas, e
+reflui o parágrafo, porque as tasks do vault quebram a ~80 colunas e o painel
+tem 43.
+
+76. **Reavaliação pedida: `ctrl_d_e_ctrl_u_rolam_o_preview`
+    (`tests/aceite/f7-tui/teclas.rs:1069-1092`).** O teste monta um bloco de
+    duas linhas e, depois dele, 60 linhas `linha NN` seguidas, sem linha em
+    branco, e quer que o preview não caiba inteiro e que o `C-d` mostre
+    linhas que não estavam na tela. Com o refluxo que a Q6 da task decidiu
+    (dono, 21/11, resposta A), as 60 linhas são um parágrafo só. `linha` e
+    `NN` são palavras separadas, e a quebra gulosa em 43 colunas dá 14
+    linhas alternadas (`linha 01 … linha 04 linha` e `05 linha 06 … linha
+    09`). Elas cabem no painel, a `59 linha 60` fica visível, e a primeira
+    asserção (`antes.last() < Some(&60)`) falha antes de o `C-d` ser
+    apertado, com `[1, 6, 10, …, 55, 60]`. O que
+    o teste prova (o `C-d` rola o preview para baixo, o `C-u` volta ao
+    topo) não depende de as linhas serem um parágrafo: a montagem escolheu
+    linhas seguidas porque o preview de hoje não refluía. Pedido: a única
+    mudança é na montagem do corpo, em que cada `linha NN` vira um parágrafo
+    próprio (`"linha {i:02}\n\n"` no lugar de `"linha {i:02}\n"`). As
+    linhas em branco seguidas viram uma só no preview, então ficam 60
+    linhas de texto com uma em branco entre elas, que não cabem no painel,
+    e cada linha da tela leva um número só. O `linhas_visiveis` não muda, e
+    as três asserções também não. Um subagente novo reavalia o pedido
+    contra a spec e a task.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
@@ -1344,3 +1375,22 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
   (sha256) com os que o reavaliador mediu; o teste fica como está. Fora do
   pedido, o reavaliador notou que a f7.9 ainda diz "são 24" `.snap`, e hoje
   são 32.
+- **`ctrl_d_e_ctrl_u_rolam_o_preview` (`tests/aceite/f7-tui/teclas.rs`),
+  depois do cutover.** Pedido na entrada 76. Veredito do subagente
+  reavaliador: **procede, sem ajuste no teste**. Ele mediu numa cópia do
+  repo, com o laço do preview trocado por uma simulação do desenho da task
+  `preview-renderiza-markdown`: as linhas 1 a 3 do bloco escondidas, as
+  linhas em branco seguidas juntadas e o parágrafo refluído em 43 colunas.
+  Com o corpo de antes, `linha` e `NN` são palavras separadas e o parágrafo
+  quebra em 14 linhas alternadas. A linha `59 linha 60` cabe no painel de
+  43×27 (100×30), e o teste falha já na primeira asserção, com
+  `[1, 6, 10, …, 55, 60]`. Com cada `linha NN` num parágrafo próprio, o
+  preview tem 124 linhas contra 27, e o teste passa: `[1..12]`, depois do
+  `C-d` `[4..17]`, depois do `C-u` `[1..12]`. Também passa no preview de
+  hoje, sem refluxo. Os mutantes do `estado.rs` (`C-d` sem efeito ou
+  somando 1 ou 4, `C-u` sem efeito) falham todos. A variante com itens
+  (`- linha NN`) também passaria, mas prenderia o teste ao desenho de
+  lista. Com a simulação, os outros aceites de todas as fatias seguem
+  verdes. Mudança: só a montagem do corpo, `"linha {i:02}\n\n"` no lugar de
+  `"linha {i:02}\n"`. As três asserções e o `linhas_visiveis` ficam como
+  estão. Hash regravado no mesmo commit.

@@ -1071,7 +1071,7 @@ fn ctrl_d_e_ctrl_u_rolam_o_preview() {
     arquivo(home.path(), ".freitask/status.json", gerador::STATUS_JSON);
     let mut corpo = String::from("> [!todo] Longa\n> [[projects/alfa/tasks/longa|longa]]\n\n");
     for i in 1..=60 {
-        corpo.push_str(&format!("linha {i:02}\n"));
+        corpo.push_str(&format!("linha {i:02}\n\n"));
     }
     arquivo(home.path(), "projects/alfa/tasks/longa.md", &corpo);
     let mut s = abre(home.path());
