@@ -1150,6 +1150,64 @@ tem 43.
     as três asserções também não. Um subagente novo reavalia o pedido
     contra a spec e a task.
 
+77. **Reavaliação pedida: 29 dos 32 `.snap` de
+    `crates/freitask/src/tui/snapshots/` mudam com o preview renderizado.**
+    A causa é uma só: `tela::preview` deixa de pintar cada linha do arquivo
+    pelo primeiro caractere e passa a chamar `preview::renderiza` (função
+    pura, `crates/freitask/src/tui/preview.rs`), que esconde as linhas 1 a 3
+    do bloco, tira as marcas do markdown e reflui o parágrafo. O corpo de
+    toda task sintética das telas (`tela.rs`) é
+    `> [!todo] <título>\n> [[<id>]]\n\n## Histórico\n\n- 2026-11-10 — criada`:
+    um bloco de duas linhas, um título e um item, sem frontmatter, sem linha 4
+    e sem parágrafo de mais de uma linha. O cabeçalho do preview (título,
+    fase, id, descrição e a régua `─`) não muda.
+    Os que mudam, em três grupos:
+    - **Bloco escondido, 24 `.snap`** (os que mostram o bloco cru:
+      `arquivadas`, `escondidas`, `estreita`, `filtro`, `lista`, `prazo`,
+      `prazo_prompt`, `prompt_bloqueada_por`, `task_bloqueada` e
+      `task_selecionada`, nos dois tamanhos; `arquivar`, `confirmacao`,
+      `fase` e `task_nova`, só em 100×30): somem as
+      linhas `> [!todo] <título>` e `> [[<id>]]` e a linha em branco
+      seguinte, e `## Histórico` e `- 2026-11-10 — criada` sobem três
+      linhas. `## Histórico` vira `Histórico` (de 12 para 9 colunas), com o
+      mesmo estilo de antes (magenta e negrito). Na cor, somem as células da
+      cor da fase (azul, ciano ou verde, conforme a task) que pintavam as
+      duas linhas `>`. Nenhuma outra cor aparece: o item `- …` segue sem
+      estilo, e não há `▎`, porque a fixture não tem linha 4.
+    - **Só o que sobra ao lado do modal, 5 `.snap`:** `ajuda_100x30` (uma
+      linha: as letras `ec` de `spec`, que o modal deixava à vista), e
+      `arquivar_60x15`, `confirmacao_60x15`, `fase_60x15` e
+      `task_nova_60x15` (uma a quatro linhas do preview ao lado do modal: o
+      texto sobe três linhas, ou o que estava à vista deixa de estar). A
+      task dizia que estes quatro de 60×15 ficavam de fora, porque o modal
+      cobre o preview; ele cobre parte, e o resto muda. É a diferença entre
+      "24 dos 32" da task e 29.
+    - **Refluxo e recuo das listas: nenhum.** O corpo da fixture não tem
+      parágrafo quebrado em duas linhas nem item que passe da largura, então
+      o `.snap` não mostra o refluxo, e quem o prova são os testes de
+      `preview.rs` e o aceite da f12. O mesmo vale para o frontmatter em
+      cinza e para o `▎`.
+    Não mudam: `ajuda_60x15` e `vault_vazio` nos dois tamanhos.
+    Conferido por script, nos 29: fora das colunas do preview, o texto e o
+    estilo de cada célula são iguais aos de hoje, e a única diferença nas
+    cinco primeiras linhas do arquivo é o `assertion_line` do cabeçalho
+    (agora 708, a linha do `foto`), que o insta não compara. Os 15 testes de
+    `tela.rs` que tiram `.snap` falham no `make test` só no
+    `assert_snapshot!`: rodados com `INSTA_FORCE_PASS=1`, os 27 testes de
+    `tui::tela` passam, e as asserções semânticas (a ajuda cabe inteira, a
+    linha selecionada em destaque, o preview traz título, fase e descrição,
+    nenhuma linha passa da largura) valem. O aceite de todas as fatias,
+    inclusive os 9 da f12, passa.
+    Os candidatos estão fora do repo, em
+    `/tmp/claude-1000/-home-freitaspinhe-dotfiles/e008af06-7c6e-4410-b115-d66a69a44610/scratchpad/snaps-novos/`
+    (29 arquivos `.snap` e um `SHA256SUMS`). Foram gerados com o código novo
+    por `env -u CI INSTA_UPDATE=new INSTA_FORCE_PASS=1 cargo test -p freitask
+    --lib tui::tela`, e os `.snap.new` foram movidos para lá sem o `.new`; os
+    `.snap` do repo não foram tocados. Pedido: cada um dos 29 `.snap` vira o
+    candidato, copiado byte a byte e conferido por sha256, sem mudar teste
+    nenhum. Um subagente novo reavalia o pedido contra a spec e a task, e a
+    troca só acontece depois do veredito.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
@@ -1394,3 +1452,24 @@ tem 43.
   verdes. Mudança: só a montagem do corpo, `"linha {i:02}\n\n"` no lugar de
   `"linha {i:02}\n"`. As três asserções e o `linhas_visiveis` ficam como
   estão. Hash regravado no mesmo commit.
+- **29 dos 32 `.snap` de `crates/freitask/src/tui/snapshots/`, preview
+  renderizado.** Pedido na entrada 77. Veredito do subagente reavaliador:
+  **procede, sem ajuste no teste**. Ele regerou os 32 `.snap` numa cópia do
+  working tree, a partir de `.snap` apagados, com o `target/` no scratchpad.
+  Os 29 candidatos são byte a byte o que o código gera, tirando o
+  `assertion_line`: 706 em 60×15 e 708 em 100×30, e não só 708 como a
+  entrada diz. `ajuda_60x15` e `vault_vazio` nos dois tamanhos saem iguais
+  aos de hoje. Na comparação célula a célula, nenhum texto ou estilo muda
+  fora do miolo do preview. Nos 24 que mostravam o bloco cru, somem as duas
+  linhas `>` e a linha em branco, e `## Histórico` vira `Histórico` em
+  magenta e negrito, três linhas acima. A cor da fase sai dessas células e
+  nenhuma cor nova aparece. Nos 5 restantes, muda só o que se vê ao lado do
+  modal: 2 células em `ajuda_100x30` e de 1 a 4 linhas em `arquivar`,
+  `confirmacao`, `fase` e `task_nova` de 60×15. É a diferença entre o "24"
+  da task e 29. O `tela.rs` não muda nenhum teste. Com os candidatos, os 27
+  testes de `tui::tela` e os 148 do `--lib` passam, e os aceites de todas as
+  fatias, inclusive os 9 da f12, também. O reavaliador notou que a fixture
+  das telas não exercita nada do que o preview passou a renderizar
+  (refluxo, `▎`, frontmatter, listas): quem prova isso são os testes de
+  `preview.rs` e o aceite da f12. Mudança: os 29 `.snap` trocados pelos
+  candidatos, conferidos por sha256; o teste fica como está.

@@ -3,6 +3,8 @@
 //! - `estado`: `State`, `Evento`, `Comando` e o `update` puro; as teclas
 //!   do modo normal vêm da tabela de `atalhos`.
 //! - `tela`: `view`, o desenho, que só lê o `State`.
+//! - `preview`: o markdown do arquivo em linhas de tela, função pura que a
+//!   `tela` chama.
 //! - `dados`: o que a tela mostra, lido do vault pelos mesmos tipos do `core`
 //!   que alimentam o `list --json`.
 //! - `sessao`: o `State` mais o executor dos `Comando`s contra o vault, sem
@@ -20,6 +22,7 @@ pub mod atalhos;
 pub mod dados;
 pub mod estado;
 pub mod laco;
+pub mod preview;
 pub mod sessao;
 pub mod tela;
 

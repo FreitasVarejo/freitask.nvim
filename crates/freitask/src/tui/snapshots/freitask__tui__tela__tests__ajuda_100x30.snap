@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 714
+assertion_line: 708
 expression: grande.0
 ---
 Buffer {
@@ -11,7 +11,7 @@ Buffer {
         "│ beta 2           ││╭ Teclas ────────────────────────────────────────────────╮ever-spec           │",
         "│                  │││       j/k ↑/↓  mover                                   │                    │",
         "│                  │││   h/l ←/→ Tab  trocar de painel                        │────────────────────│",
-        "│                  │││  g/G Home/End  topo / fim                              │ec                  │",
+        "│                  │││  g/G Home/End  topo / fim                              │                    │",
         "│                  │││     Enter / e  abrir a task no editor                  │                    │",
         "│                  │││     C-d / C-u  rolar o preview                         │                    │",
         "│                  │││             /  filtrar tasks (id e título)             │                    │",
@@ -94,8 +94,7 @@ Buffer {
         x: 21, y: 5, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
         x: 38, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 78, y: 5, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
-        x: 79, y: 5, fg: Blue, bg: Reset, underline: Reset, modifier: NONE,
-        x: 81, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 79, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 99, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 6, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 6, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,

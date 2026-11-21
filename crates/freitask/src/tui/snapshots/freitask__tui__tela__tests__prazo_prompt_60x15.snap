@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 695
+assertion_line: 706
 expression: pequena
 ---
 Buffer {
@@ -11,12 +11,12 @@ Buffer {
         "│ beta 2   ││  󰉹 medir-tempo  pr││󰉹 Em implementação  ·    │",
         "│          ││  󰄬 fechar-ciclo  p││medir-tempo              │",
         "│          ││  󰗡 no-dia  prazo 1││─────────────────────────│",
-        "│          ││                   ││> [!todo] Medir o tempo  │",
+        "│          ││                   ││Histórico                │",
         "╭ Prazo (AAAA-MM-DD, vazio limpa) ─────────────────────────╮",
         "│2026-11-18                                                │",
         "╰ Enter confirma · Esc cancela ────────────────────────────╯",
         "│          ││                   ││                         │",
-        "│          ││                   ││- 2026-11-10 — criada    │",
+        "│          ││                   ││                         │",
         "│          ││                   ││                         │",
         "│          ││                   ││                         │",
         "╰──────────╯╰───────────────────╯╰─────────────────────────╯",
@@ -85,8 +85,8 @@ Buffer {
         x: 13, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 32, y: 5, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 33, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 5, fg: Cyan, bg: Reset, underline: Reset, modifier: NONE,
-        x: 57, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 34, y: 5, fg: Magenta, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 43, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 6, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 6, fg: Yellow, bg: Reset, underline: Reset, modifier: BOLD,

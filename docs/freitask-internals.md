@@ -95,6 +95,7 @@ alcançam em processo) e o binário (`main.rs`, que despacha para `cli`).
 | `atalhos.rs` | As teclas do modo normal numa tabela só: a ajuda (`?`) e o despacho saem dela, e o teste `toda_tecla_da_ajuda_tem_handler` vigia as duas pontas. |
 | `dados.rs` | O que a tela mostra, lido do vault de uma vez, pelos mesmos tipos do `core` e as mesmas funções de `linhas.rs` que a CLI usa. |
 | `tela.rs` | Desenho (`view`, ratatui). Só lê o `State`. Os snapshots ficam em `snapshots/`. |
+| `preview.rs` | O markdown do preview: `renderiza(conteudo, largura, cor_da_fase)` é pura e devolve as linhas que `tela.rs` desenha. Os wikilinks saem de `core::links::scan`; a quebra de linha é daqui, por causa do recuo das listas. |
 | `sessao.rs` | O `State` mais o executor dos `Comando`s contra o vault, sem terminal: abre (`rebuild` e depois a leitura), recebe tecla, devolve tela, e devolve como `Pedido` o que precisa do terminal. É o contrato que o aceite usa (decisão f7.1 em `decisoes-da-reescrita.md`). |
 | `laco.rs` | O terminal de verdade em volta da `Sessao`: lê tecla, redesenha, executa o `Pedido`. Abrir arquivo dentro de um terminal do Neovim (`$NVIM`) vai para o Neovim pai por `--remote-expr`. |
 | `propriedades.rs` | Só teste: sequências aleatórias de teclas e redimensionamentos sobre dados sintéticos. |

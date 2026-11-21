@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 676
+assertion_line: 706
 expression: pequena
 ---
 Buffer {
@@ -10,12 +10,12 @@ Buffer {
         "│ alfa 3   ││  󰗡 escrever-spec  ││Fechar o ciclo           │",
         "│ beta 2   ││  󰉹 medir-tempo  Me││󰄬 Pronta  ·  fechar-ciclo│",
         "│          ││  󰄬 fechar-ciclo  F││─────────────────────────│",
-        "│          ││                   ││> [!todo] Fechar o ciclo │",
-        "│          ││                   ││> [[fechar-ciclo]]       │",
-        "│          ││                   ││                         │",
-        "│          ││                   ││## Histórico             │",
+        "│          ││                   ││Histórico                │",
         "│          ││                   ││                         │",
         "│          ││                   ││- 2026-11-10 — criada    │",
+        "│          ││                   ││                         │",
+        "│          ││                   ││                         │",
+        "│          ││                   ││                         │",
         "│          ││                   ││                         │",
         "│          ││                   ││                         │",
         "│          ││                   ││                         │",
@@ -72,8 +72,8 @@ Buffer {
         x: 13, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 32, y: 4, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 33, y: 4, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 4, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
-        x: 58, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 34, y: 4, fg: Magenta, bg: Reset, underline: Reset, modifier: BOLD,
+        x: 43, y: 4, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 4, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 11, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
@@ -81,8 +81,7 @@ Buffer {
         x: 13, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 32, y: 5, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 33, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 5, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
-        x: 52, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 34, y: 5, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 5, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 6, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 11, y: 6, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
@@ -98,8 +97,7 @@ Buffer {
         x: 13, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 32, y: 7, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 33, y: 7, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 34, y: 7, fg: Magenta, bg: Reset, underline: Reset, modifier: BOLD,
-        x: 46, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 34, y: 7, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 59, y: 7, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 8, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 11, y: 8, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,

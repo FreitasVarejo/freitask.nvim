@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 676
+assertion_line: 706
 expression: pequena
 ---
 Buffer {
@@ -17,7 +17,7 @@ Buffer {
         "│Estado                                                    │",
         "╰ Tab próximo · Enter no último cria · Esc cancela ────────╯",
         "│          ││                   ││                         │",
-        "│          ││                   ││- 2026-11-10 — criada    │",
+        "│          ││                   ││                         │",
         "│          ││                   ││                         │",
         "╰──────────╯╰───────────────────╯╰─────────────────────────╯",
         "? ajuda · n nova · s fase · a arquivar · d largar · e abrir ",

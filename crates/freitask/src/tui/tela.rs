@@ -11,6 +11,7 @@ use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Para
 use crate::linhas::Resumo;
 use crate::tui::atalhos::ATALHOS;
 use crate::tui::estado::{Campo, Confirmacao, Escolha, Modo, NovaTask, Painel, State};
+use crate::tui::preview;
 
 /// A dica da barra quando não há nada a dizer.
 const DICA: &str =
@@ -252,22 +253,15 @@ fn preview(f: &mut Frame, estado: &State, area: Rect) {
         .as_ref()
         .filter(|(caminho, _)| *caminho == t.path)
     {
-        for l in conteudo.lines() {
-            let estilo = if l.starts_with('#') {
-                Style::default()
-                    .fg(Color::Magenta)
-                    .add_modifier(Modifier::BOLD)
-            } else if l.starts_with('>') {
-                Style::default().fg(cor)
-            } else if l == "---" {
-                apagado()
-            } else {
-                Style::default()
-            };
-            linhas.push(Line::from(Span::styled(l.to_string(), estilo)));
-        }
+        linhas.extend(preview::renderiza(
+            conteudo,
+            area.width.saturating_sub(2) as usize,
+            cor,
+        ));
     }
 
+    // O corpo já vem quebrado e sem linha só de espaços (o `Wrap` faria duas
+    // dela): o `Wrap` fica para o cabeçalho e não toca o corpo.
     let p = Paragraph::new(linhas)
         .block(bloco)
         .wrap(Wrap { trim: false })
