@@ -1102,6 +1102,18 @@ f9b.3. **Reavaliação pedida: os `.snap` da ajuda (`ajuda_60x15` e
       Com os justificados da 72 no baseline, o portão nunca ficaria verde.
       As outras saídas, como 1 (uso) e 4 (linha de base falhou), continuam
       derrubando o portão.
+    - **Timeout entra na catraca, como o missed (dono, 21/11).** A
+      `verificar` notou que aceitar a saída 3 deixava o timeout sem juiz: o
+      `--conferir` só contava. Na 73, timeout escondia sobrevivente. Agora
+      cada timeout, no core inclusive, precisa de uma linha
+      `timeout: <mutante> -- <porquê>` no baseline, e timeout sem linha
+      derruba o portão. Um missed não casa com linha `timeout:`, para o
+      mesmo texto não servir aos dois. Os 12 de 20/11 são laços infinitos
+      de verdade: um índice que não anda (`+= 1` virando `*= 1` ou `-= 1`,
+      e `-= 1` virando `/= 1`), uma prévia pedida a cada update e o
+      `juntar` vazio na varredura de pastas. Cada linha diz qual é. O
+      `--gravar` não escreve linhas `timeout:`, então regravar faz o portão
+      falhar, que é o lado seguro.
 
     Medido em 20/11: a rodada terminou em 78 min no notebook, e o core
     ficou com zero sobreviventes. O `--re` só no `freitask-vault`, depois
