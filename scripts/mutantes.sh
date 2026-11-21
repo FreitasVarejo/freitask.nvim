@@ -5,13 +5,21 @@
 # ganha um teste em tests/staging/ ou uma linha de justificativa no baseline
 # (prefixo `justificado:`), que o auditor lê.
 #
+# Timeout (timeout.txt) também entra na catraca, no core inclusive: cada mutante
+# tem que ter no baseline uma linha que comece com `timeout: <mutante> -- <porquê>`.
+# Um missed nunca casa com linha `timeout:` (senão o mesmo texto serviria aos dois).
+#
+# O baseline é tests/aceite/mutantes.baseline; MUTANTES_BASELINE o sobrescreve
+# (para testar o portão sem tocar em tests/aceite/).
+#
 # Uso: scripts/mutantes.sh --conferir | --gravar | --placar
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 dir=target/mutants/mutants.out
-baseline=tests/aceite/mutantes.baseline
+baseline=${MUTANTES_BASELINE:-tests/aceite/mutantes.baseline}
+timeouts="$dir/timeout.txt"
 missed="$dir/missed.txt"
 
 [[ -f "$missed" ]] || { echo "mutantes: não há $missed; rode make mutantes" >&2; exit 1; }
@@ -28,6 +36,10 @@ placar() {
   if (( total_missed > 0 )); then
     echo "sobreviventes:"
     sed 's/^/  /' "$missed"
+  fi
+  if (( timeout > 0 )); then
+    echo "timeouts:"
+    sed 's/^/  /' "$timeouts"
   fi
 }
 
@@ -52,16 +64,37 @@ case "${1:-}" in
         echo "mutantes: missed fora do core subiu de $base para $resto_missed" >&2; falhas=1
       fi
       # Sobrevivente que não está no baseline (nem como justificado) é novo.
+      # Linha `timeout:` não conta: o missed casa só com linha crua ou `justificado:`.
+      sem_timeout=$(grep -v '^timeout: ' "$baseline" || true)
       while IFS= read -r linha; do
         [[ -z "$linha" ]] && continue
-        if ! grep -qF -- "$linha" "$baseline"; then
+        if ! grep -qF -- "$linha" <<<"$sem_timeout"; then
           echo "mutantes: sobrevivente novo sem registro no baseline: $linha" >&2; falhas=1
         fi
       done < <(grep -v '^crates/core/' "$missed")
+      # Timeout (core inclusive) tem que ter linha `timeout: <mutante> -- ...` no
+      # começo da linha do baseline.
+      mapfile -t base_linhas <"$baseline"
+      tem_timeout() {
+        local l
+        for l in "${base_linhas[@]}"; do
+          [[ $l == "timeout: $1 -- "* ]] && return 0
+        done
+        return 1
+      }
+      if [[ -f "$timeouts" ]]; then
+        while IFS= read -r linha; do
+          [[ -z "$linha" ]] && continue
+          if ! tem_timeout "$linha"; then
+            echo "mutantes: timeout novo sem registro no baseline: $linha" >&2; falhas=1
+          fi
+        done <"$timeouts"
+      fi
     fi
     exit $falhas
     ;;
   --gravar)
+    # Não emite linhas `timeout:`: quem regrava vê os timeouts como novos e o portão falha (lado seguro).
     {
       echo "# Catraca de mutação (spec §3.6). Gravado por scripts/mutantes.sh --gravar."
       echo "# Cada sobrevivente fora do core fica listado; linhas 'justificado: <mutante> -- <porquê>'"

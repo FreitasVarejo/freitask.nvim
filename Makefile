@@ -74,7 +74,8 @@ mutantes: build
 	@# cópia comum. Fora de btrfs o chattr não se aplica.
 	-@chattr +C target/tmp 2>/dev/null
 	@# O cargo-mutants sai com 2 se sobra missed e 3 se há timeout, sem ler o
-	@# baseline; quem julga é o --conferir (decisão 75). Outras saídas derrubam.
+	@# baseline; quem julga é o --conferir, que confere missed e timeouts contra
+	@# o baseline (decisão 75). Outras saídas derrubam.
 	TMPDIR=$(CURDIR)/target/tmp cargo mutants --workspace --jobs $(MUTANTS_JOBS) --output target/mutants $(MUTANTS_ARGS); \
 		s=$$?; [ $$s -eq 0 ] || [ $$s -eq 2 ] || [ $$s -eq 3 ] || exit $$s
 	scripts/mutantes.sh --conferir
