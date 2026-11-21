@@ -52,6 +52,10 @@ name = "f10b-prazo-tui"
 path = "f10b-prazo-tui/main.rs"
 
 [[test]]
+name = "f12-preview-markdown"
+path = "f12-preview-markdown/main.rs"
+
+[[test]]
 name = "f2-leitura"
 path = "f2-leitura/main.rs"
 
