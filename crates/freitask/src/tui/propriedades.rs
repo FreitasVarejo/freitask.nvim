@@ -2,7 +2,8 @@
 //! aleatórias de teclas, redimensionamentos e resultados de comando sobre
 //! dados sintéticos. Sem pânico em nenhum tamanho de 20×5 a 200×60; os índices
 //! ficam dentro da lista; o foco está num painel que existe; o `Esc` volta ao
-//! modo normal em no máximo dois passos.
+//! modo normal em no máximo dois passos; as marcas ficam no projeto atual e as
+//! que agem estão na lista.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use proptest::collection::vec;
@@ -167,6 +168,26 @@ fn evento() -> impl Strategy<Value = Evento> {
     ]
 }
 
+/// Só as teclas que mexem em marca, foco, projeto e lista, e a releitura: o
+/// passeio geral raramente junta `l`, `Tab` e a troca de projeto.
+fn evento_de_marca() -> impl Strategy<Value = Evento> {
+    const TECLAS: [KeyCode; 6] = [
+        KeyCode::Tab,
+        KeyCode::BackTab,
+        KeyCode::Esc,
+        KeyCode::Enter,
+        KeyCode::Up,
+        KeyCode::Down,
+    ];
+    prop_oneof![
+        30 => select(TECLAS.to_vec()).prop_map(|k| Evento::Tecla(KeyEvent::new(k, KeyModifiers::NONE))),
+        60 => select(vec!['j', 'k', 'h', 'l', 'g', 'G', 'A', 'S'])
+            .prop_map(|c| Evento::Tecla(caractere(c))),
+        5 => select(vec!['s', 'e', 'a']).prop_map(|c| Evento::Tecla(caractere(c))),
+        5 => (dados(), depois(), "p[0-4]").prop_map(|(dados, depois, saida)| Evento::Dados { dados, depois, saida }),
+    ]
+}
+
 fn desenha(estado: &State, largura: u16, altura: u16) {
     let mut terminal = Terminal::new(TestBackend::new(largura, altura)).unwrap();
     terminal.draw(|f| view(estado, f)).unwrap();
@@ -182,6 +203,43 @@ fn confere(s: &State) {
         Modo::Pick { opcoes, idx, .. } => assert!(*idx < opcoes.len(), "idx do pick"),
         _ => {}
     }
+    // As marcas valem só no projeto atual: cada id marcado é de uma task dele
+    // (visível ou não), e as que agem (`marcadas_visiveis`) estão na lista.
+    let do_projeto: std::collections::BTreeSet<&str> = s
+        .projeto_atual()
+        .map(|p| {
+            s.dados
+                .tasks
+                .iter()
+                .filter(|t| t.project == p.nome)
+                .map(|t| t.id.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    for id in &s.marcadas {
+        assert!(
+            do_projeto.contains(id.as_str()),
+            "marca {id:?} fora do projeto"
+        );
+    }
+    // O que age (`marcadas_visiveis`) é o que a lista mostra e está no
+    // conjunto de marcas, na ordem da lista: calculado aqui de outro jeito,
+    // pelos ids da lista contra o conjunto, e não pelo método.
+    let esperado: Vec<&str> = s
+        .tasks_visiveis()
+        .iter()
+        .map(|t| t.id.as_str())
+        .filter(|id| s.marcadas.contains(*id))
+        .collect();
+    let agem: Vec<&str> = s
+        .marcadas_visiveis()
+        .iter()
+        .map(|t| t.id.as_str())
+        .collect();
+    assert_eq!(
+        agem, esperado,
+        "as marcadas que agem não são as visíveis marcadas"
+    );
     // `Esc` leva ao modo normal em no máximo dois passos.
     let mut t = s.clone();
     for _ in 0..2 {
@@ -207,9 +265,31 @@ proptest! {
             if let Evento::Resize(w, h) = &e {
                 tamanho = (*w, *h);
             }
+            let projeto = s.projeto_atual().map(|p| p.nome.clone());
             s = update(s, e).0;
             confere(&s);
+            // Trocar de projeto limpa as marcas, qualquer que seja o caminho
+            // (tecla nos projetos, releitura que muda de projeto).
+            if s.projeto_atual().map(|p| p.nome.clone()) != projeto {
+                prop_assert!(s.marcadas.is_empty(), "marcas de outro projeto: {:?}", s.marcadas);
+            }
             desenha(&s, tamanho.0, tamanho.1);
+        }
+    }
+
+    #[test]
+    fn as_marcas_ficam_no_projeto_atual_e_a_troca_de_projeto_as_limpa(
+        inicial in dados(),
+        eventos in vec(evento_de_marca(), 0..80),
+    ) {
+        let mut s = State::novo(inicial);
+        for e in eventos {
+            let projeto = s.projeto_atual().map(|p| p.nome.clone());
+            s = update(s, e).0;
+            confere(&s);
+            if s.projeto_atual().map(|p| p.nome.clone()) != projeto {
+                prop_assert!(s.marcadas.is_empty(), "marcas de outro projeto: {:?}", s.marcadas);
+            }
         }
     }
 

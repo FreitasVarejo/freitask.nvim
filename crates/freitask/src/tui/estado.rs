@@ -7,6 +7,8 @@
 //! a TUI só monta o pedido (`Escrita`), como a de hoje montava os argumentos
 //! da CLI.
 
+use std::collections::BTreeSet;
+
 use freitask_core::config::{ARCHIVED_TYPES, archived_label};
 use freitask_core::operacao::PedidoSet;
 use freitask_core::task::check_status_change;
@@ -132,6 +134,17 @@ pub enum Escrita {
     },
 }
 
+/// A fase aplicada a várias tasks de uma vez.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lote {
+    /// O título da fase, para a barra (`fase: <fase>: K de N`).
+    pub fase: String,
+    /// O que gravar: o id e o `set` de cada task, na ordem da lista.
+    pub escritas: Vec<(String, Escrita)>,
+    /// As que já estavam na fase: contam como feitas e não gravam.
+    pub ja_na_fase: usize,
+}
+
 /// O que o laço executa contra o vault (ou contra o terminal).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Comando {
@@ -151,6 +164,12 @@ pub enum Comando {
     LerPreview(String),
     /// Abre a task (caminho absoluto) no editor.
     Abrir(String),
+    /// Abre estas tasks (caminhos absolutos, na ordem da lista) no editor.
+    AbrirVarios(Vec<String>),
+    /// O `s` com tasks marcadas: grava cada uma, uma depois da outra, e segue
+    /// depois de uma recusa. A lista foi fechada no `Enter` do pick, sem
+    /// recalcular entre uma gravação e a seguinte.
+    ExecutarLote(Lote),
     /// Regenera o `CURRENT.md` e o abre no editor.
     AbrirCurrent,
 }
@@ -180,6 +199,13 @@ pub enum Evento {
     },
     /// O comando foi recusado, ou algo falhou: a mensagem vai para a barra.
     Falhou(String),
+    /// O lote terminou, com ou sem recusa: a mensagem do resultado vai para a
+    /// barra (em vermelho se alguma foi recusada) e o vault é relido.
+    LoteFeito {
+        texto: String,
+        erro: bool,
+        depois: Depois,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -193,6 +219,10 @@ pub struct State {
     /// adiadas).
     pub mostrar_escondidas: bool,
     pub filtro: String,
+    /// Os ids das tasks marcadas (`Tab`/`S-Tab`) no projeto atual. Valem só
+    /// nele: trocar de projeto e `Esc` as limpam. A marca que o filtro ou os
+    /// toggles escondem segue aqui; quem age nelas olha `marcadas_visiveis`.
+    pub(crate) marcadas: BTreeSet<String>,
     pub modo: Modo,
     pub mensagem: Option<Mensagem>,
     /// (caminho, conteúdo) do arquivo em preview.
@@ -254,6 +284,20 @@ impl State {
         self.tasks_visiveis().get(self.task_idx).copied()
     }
 
+    /// A task está marcada (esteja ela visível ou não).
+    pub fn marcada(&self, id: &str) -> bool {
+        self.marcadas.contains(id)
+    }
+
+    /// As marcadas que a lista mostra agora, na ordem dela: as únicas em que
+    /// `Enter`, `e`, `s` e a contagem do título agem.
+    pub fn marcadas_visiveis(&self) -> Vec<&Resumo> {
+        self.tasks_visiveis()
+            .into_iter()
+            .filter(|t| self.marcada(&t.id))
+            .collect()
+    }
+
     /// O arquivo que o preview deveria mostrar e ainda não mostra nem pediu.
     fn preview_a_pedir(&self) -> Option<String> {
         let t = self.task_atual()?;
@@ -306,6 +350,21 @@ impl State {
                 self.erro(mensagem);
                 vec![]
             }
+            Evento::LoteFeito {
+                texto,
+                erro,
+                depois,
+            } => {
+                if erro {
+                    self.erro(texto);
+                } else {
+                    self.info(texto);
+                }
+                vec![Comando::Reler {
+                    depois,
+                    saida: String::new(),
+                }]
+            }
         }
     }
 
@@ -313,6 +372,7 @@ impl State {
         let manter_projeto = self.projeto_atual().map(|p| p.nome.clone());
         let manter_task = self.task_atual().map(|t| t.id.clone());
         let task_idx_antigo = self.task_idx;
+        let projeto_antigo = manter_projeto.clone();
         self.dados = dados;
         self.esquecer_preview();
 
@@ -332,6 +392,21 @@ impl State {
         if matches!(depois, Depois::ProjetoDaSaida) {
             self.task_idx = 0;
             self.painel = Painel::Projetos;
+        }
+        // As marcas são por id e sobrevivem ao reler; as de uma task que não
+        // existe mais neste projeto (renomeada, apagada), ou de outro projeto,
+        // não. Era isso ou marcar o que o dono não vê.
+        if self.projeto_atual().map(|p| &p.nome) != projeto_antigo.as_ref() {
+            self.marcadas.clear();
+        } else if let Some(p) = self.dados.projetos.get(self.project_idx) {
+            let existentes: BTreeSet<&str> = self
+                .dados
+                .tasks
+                .iter()
+                .filter(|t| t.project == p.nome)
+                .map(|t| t.id.as_str())
+                .collect();
+            self.marcadas.retain(|id| existentes.contains(id.as_str()));
         }
         self.clamp();
     }
@@ -391,6 +466,7 @@ impl State {
             Gesto::Limpar => {
                 self.filtro.clear();
                 self.mensagem = None;
+                self.marcadas.clear();
                 self.clamp();
             }
             Gesto::Ajuda => self.modo = Modo::Ajuda,
@@ -400,19 +476,25 @@ impl State {
             Gesto::Fim => self.mover(isize::MAX),
             Gesto::IrParaProjetos => self.painel = Painel::Projetos,
             Gesto::IrParaTasks => self.painel = Painel::Tasks,
-            Gesto::AlternarPainel => {
-                self.painel = match self.painel {
-                    Painel::Projetos => Painel::Tasks,
-                    Painel::Tasks => Painel::Projetos,
-                }
-            }
-            // Nos projetos, `Enter` só passa o foco; `e` abre a task de
-            // qualquer painel.
+            Gesto::MarcarEDescer => self.marcar(1),
+            Gesto::MarcarESubir => self.marcar(-1),
+            // Nos projetos, `Enter` só passa o foco; `e` abre de qualquer
+            // painel: as marcadas visíveis, se há, senão a task do cursor.
             Gesto::Abrir => {
                 if tecla.code == KeyCode::Enter && self.painel == Painel::Projetos {
                     self.painel = Painel::Tasks;
-                } else if let Some(t) = self.task_atual() {
-                    return vec![Comando::Abrir(t.path.clone())];
+                } else {
+                    let caminhos: Vec<String> = self
+                        .marcadas_visiveis()
+                        .iter()
+                        .map(|t| t.path.clone())
+                        .collect();
+                    if !caminhos.is_empty() {
+                        return vec![Comando::AbrirVarios(caminhos)];
+                    }
+                    if let Some(t) = self.task_atual() {
+                        return vec![Comando::Abrir(t.path.clone())];
+                    }
                 }
             }
             Gesto::Filtrar => {
@@ -537,6 +619,22 @@ impl State {
         };
     }
 
+    /// `Tab` (`delta` 1) e `S-Tab` (-1): nas tasks, marca ou desmarca a do
+    /// cursor e anda; nos projetos, só passa o foco para as tasks.
+    fn marcar(&mut self, delta: isize) {
+        if self.painel == Painel::Projetos {
+            self.painel = Painel::Tasks;
+            return;
+        }
+        let Some(id) = self.task_atual().map(|t| t.id.clone()) else {
+            return;
+        };
+        if !self.marcadas.remove(&id) {
+            self.marcadas.insert(id);
+        }
+        self.mover(delta);
+    }
+
     fn mover(&mut self, delta: isize) {
         let (idx, len) = match self.painel {
             Painel::Projetos => (self.project_idx, self.dados.projetos.len()),
@@ -553,6 +651,7 @@ impl State {
                 if proximo != self.project_idx {
                     self.project_idx = proximo;
                     self.task_idx = 0;
+                    self.marcadas.clear();
                 }
             }
             Painel::Tasks => self.task_idx = proximo,
@@ -789,6 +888,9 @@ impl State {
                 else {
                     return vec![];
                 };
+                if escolha == Escolha::Fase && !self.marcadas_visiveis().is_empty() {
+                    return self.fase_em_lote(valor);
+                }
                 return match escolha {
                     Escolha::Fase if *valor == t.callout => vec![],
                     Escolha::Fase => vec![Comando::Executar {
@@ -820,6 +922,44 @@ impl State {
             idx,
         };
         vec![]
+    }
+
+    /// O `Enter` do pick de fase com marcadas visíveis: a fase vai para todas,
+    /// as que já estão nela contam como feitas e não gravam. A lista se fecha
+    /// aqui, com o que está visível agora.
+    fn fase_em_lote(&mut self, callout: &str) -> Vec<Comando> {
+        let fase = self.dados.vocab.by_callout(callout).map_or_else(
+            || callout.to_string(),
+            |n| self.dados.vocab.meta(n).title.clone(),
+        );
+        let marcadas = self.marcadas_visiveis();
+        let total = marcadas.len();
+        let escritas: Vec<(String, Escrita)> = marcadas
+            .into_iter()
+            .filter(|t| t.callout != callout)
+            .map(|t| {
+                (
+                    t.id.clone(),
+                    Escrita::Set {
+                        referencia: t.path.clone(),
+                        pedido: PedidoSet {
+                            status: Some(callout.to_string()),
+                            ..PedidoSet::default()
+                        },
+                    },
+                )
+            })
+            .collect();
+        let ja_na_fase = total - escritas.len();
+        if escritas.is_empty() {
+            self.info(format!("fase: {fase}: {total} de {total}"));
+            return vec![];
+        }
+        vec![Comando::ExecutarLote(Lote {
+            fase,
+            escritas,
+            ja_na_fase,
+        })]
     }
 
     fn na_confirmacao(&mut self, confirmacao: Confirmacao, tecla: KeyEvent) -> Vec<Comando> {

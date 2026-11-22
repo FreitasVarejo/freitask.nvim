@@ -386,19 +386,20 @@ Neovim, `<leader>k` a abre num float. Fora de um terminal (script, agente,
 pipe) os dois imprimem o usage e saem `2`: nada pode travar esperando uma tela
 que ninguém vê. São três painéis: projetos, as tarefas do projeto (ícone e cor
 da fase, um `!` nas de prioridade alta, um `⛔` antes do id nas que esperam
-outra, e `prazo DD/MM` ao lado do id nas que têm prazo, ver "Prazo") e o
-preview do arquivo.
+outra, e `prazo DD/MM` ao lado do id nas que têm prazo, ver "Prazo"; um `●`
+nas marcadas, ver "Marcar tarefas") e o preview do arquivo.
 
 | Tecla | Ação |
 | ----- | ---- |
 | `j` / `k`, `↓` / `↑` | mover |
-| `h` / `l`, `←` / `→`, `Tab` | trocar de painel |
+| `h` / `l`, `←` / `→` | trocar de painel |
+| `Tab` / `S-Tab` | nas tarefas, marcar ou desmarcar a do cursor e descer / subir (nos projetos, vão às tarefas) |
 | `g` / `G`, `Home` / `End` | topo / fim |
-| `Enter` / `e` | abrir a tarefa no editor |
+| `Enter` / `e` | abrir a tarefa no editor (todas as marcadas, se há) |
 | `C-d` / `C-u` | rolar o preview |
 | `/` | filtrar por id ou título |
 | `n` | nova tarefa no projeto: título → id (sugerido a partir do título (`freitask kebab`), editável) → descrição; nasce `todo` |
-| `s` | trocar a fase |
+| `s` | trocar a fase (de todas as marcadas, se há) |
 | `t` / `i` | editar o título / a descrição do estado |
 | `p` | definir / limpar o prazo |
 | `r` | renomear o id |
@@ -410,7 +411,7 @@ preview do arquivo.
 | `N` | novo projeto |
 | `c` | regenerar e abrir o `CURRENT.md` |
 | `R` | reler o vault |
-| `Esc` | limpar o filtro e o aviso |
+| `Esc` | limpar o filtro, o aviso e as marcas |
 | `?` | todas as teclas |
 | `q` / `C-c` | sair |
 
@@ -428,6 +429,30 @@ Abrir uma tarefa com a TUI **dentro do Neovim** a abre no Neovim pai (via
 `$NVIM`) e fecha o float, como o lazygit; fora dele, roda `$VISUAL`/`$EDITOR`
 em primeiro plano e regenera o `CURRENT.md` e relê o vault na volta. Salvar uma
 tarefa no Neovim roda `freitask rebuild` (autocmd do dotfiles).
+
+### Marcar tarefas
+
+No painel de tarefas, `Tab` marca ou desmarca a tarefa do cursor e desce; `S-Tab`
+faz o mesmo e sobe (como o `select_and_next` do picker do LazyVim). A marcada leva
+um `●` na linha, depois da coluna do `!` e antes do ícone, e o título do painel
+conta quantas há. Para voltar aos projetos, `h` ou `←`.
+
+- As marcas valem só no projeto atual: trocar de projeto e `Esc` as limpam. São por
+  id: sobrevivem a `R` e à troca de fase. A marca que o `/`, o `A` ou o `S`
+  escondem segue marcada, mas `Enter`, `e`, `s` e a contagem do título só olham as
+  que a lista mostra.
+- Com marcas, `Enter` / `e` abrem todas, na ordem da lista: no Neovim pai, cada
+  uma vira um buffer, a primeira em foco, e o float fecha; fora dele, o
+  `$VISUAL`/`$EDITOR` recebe todos os arquivos, um argumento por arquivo. Sem
+  marca, abre a tarefa do cursor.
+- Com marcas, `s` aplica a fase escolhida a todas, uma `set` por tarefa, pelo mesmo
+  caminho de uma só. Não há transação entre arquivos: uma gravação recusada (o
+  arquivo mudou no disco, saída `3`) não para as outras, e a barra conta:
+  `fase: Refinada: 2 de 3 · <id>: <motivo>`, em vermelho se alguma foi recusada. A
+  que já estava na fase conta como feita e não é gravada.
+- Com uma só marcada visível, `Enter` / `e` / `s` agem nela, e não na do cursor.
+- `a`, `d`, `r`, `t`, `i`, `p` e `b` não olham as marcas: agem sempre só na tarefa
+  do cursor.
 
 Renomear o id **move** o arquivo (não escreve o novo e apaga o velho) e
 **migra as referências do vault** junto com o `id:` do frontmatter e as listas

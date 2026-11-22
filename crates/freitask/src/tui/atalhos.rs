@@ -49,7 +49,12 @@ pub enum Gesto {
     Fim,
     IrParaProjetos,
     IrParaTasks,
-    AlternarPainel,
+    /// `Tab`: marca ou desmarca a task do cursor e desce (nos projetos, vai às
+    /// tasks).
+    MarcarEDescer,
+    /// `S-Tab`: marca ou desmarca a task do cursor e sobe (nos projetos, vai às
+    /// tasks).
+    MarcarESubir,
     Abrir,
     RolarBaixo,
     RolarCima,
@@ -95,15 +100,21 @@ pub const ATALHOS: &[Atalho] = &[
         ],
     },
     Atalho {
-        rotulo: "h/l ←/→ Tab",
+        rotulo: "h/l ←/→",
         descricao: "trocar de painel",
         teclas: &[
             (char('h'), Gesto::IrParaProjetos),
             (especial(KeyCode::Left), Gesto::IrParaProjetos),
             (char('l'), Gesto::IrParaTasks),
             (especial(KeyCode::Right), Gesto::IrParaTasks),
-            (especial(KeyCode::Tab), Gesto::AlternarPainel),
-            (especial(KeyCode::BackTab), Gesto::AlternarPainel),
+        ],
+    },
+    Atalho {
+        rotulo: "Tab / S-Tab",
+        descricao: "marcar e descer / subir",
+        teclas: &[
+            (especial(KeyCode::Tab), Gesto::MarcarEDescer),
+            (especial(KeyCode::BackTab), Gesto::MarcarESubir),
         ],
     },
     Atalho {
@@ -209,7 +220,7 @@ pub const ATALHOS: &[Atalho] = &[
     },
     Atalho {
         rotulo: "Esc",
-        descricao: "limpar o filtro e o aviso",
+        descricao: "limpar o filtro, o aviso e as marcas",
         teclas: &[(especial(KeyCode::Esc), Gesto::Limpar)],
     },
     Atalho {
@@ -249,7 +260,8 @@ mod tests {
             (KeyCode::Up, _) => "↑".into(),
             (KeyCode::Left, _) => "←".into(),
             (KeyCode::Right, _) => "→".into(),
-            (KeyCode::Tab | KeyCode::BackTab, _) => "Tab".into(),
+            (KeyCode::Tab, _) => "Tab".into(),
+            (KeyCode::BackTab, _) => "S-Tab".into(),
             (outro, _) => format!("{outro}"),
         }
     }

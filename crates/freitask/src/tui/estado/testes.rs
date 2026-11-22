@@ -1205,3 +1205,342 @@ fn ctrl_com_letra_nao_entra_no_valor_do_prompt() {
     aperta(&mut s, ctrl('x'));
     assert_eq!(prompt_de(&s), (Campo::NovoProjeto, "ok".into()));
 }
+
+// --- seleção múltipla (task selecao-multipla-de-tasks) ---------------------------
+
+fn s_tab() -> KeyEvent {
+    codigo(KeyCode::BackTab)
+}
+
+/// `alfa` com três tasks ativas, na ordem da lista: a1 (todo), a2 (check) e
+/// a3 (example); a0 segue arquivada. O foco está nas tasks.
+fn estado_de_tres() -> State {
+    let mut d = dados_sinteticos();
+    // A arquivada vem no fim da lista, como o `list` a dá.
+    d.tasks.insert(2, tarefa("alfa", "a3", "example", 3, None));
+    let mut s = State::novo(d);
+    s.painel = Painel::Tasks;
+    s
+}
+
+fn marcadas(s: &State) -> Vec<String> {
+    s.marcadas_visiveis().iter().map(|t| t.id.clone()).collect()
+}
+
+fn caminho(id: &str) -> String {
+    format!("/v/projects/alfa/tasks/{id}.md")
+}
+
+/// Aperta `s`, anda no pick até a fase `callout` e confirma com `Enter`.
+fn escolhe_a_fase(s: &mut State, callout: &str) -> Vec<Comando> {
+    aperta(s, tecla('s'));
+    for _ in 0..8 {
+        let Modo::Pick { opcoes, idx, .. } = &s.modo else {
+            panic!("sem o pick")
+        };
+        let alvo = opcoes.iter().position(|(c, _)| c == callout).unwrap();
+        if *idx == alvo {
+            break;
+        }
+        aperta(s, tecla(if *idx < alvo { 'j' } else { 'k' }));
+    }
+    aperta(s, codigo(KeyCode::Enter))
+}
+
+#[test]
+fn tab_marca_e_desce_e_s_tab_marca_e_sobe_nas_tasks() {
+    let mut s = estado_de_tres();
+    assert_eq!(aperta(&mut s, codigo(KeyCode::Tab)), []);
+    assert_eq!(marcadas(&s), ["a1"]);
+    assert_eq!(s.task_atual().unwrap().id, "a2");
+    assert_eq!(aperta(&mut s, s_tab()), []);
+    assert_eq!(marcadas(&s), ["a1", "a2"]);
+    assert_eq!(s.task_atual().unwrap().id, "a1");
+    assert_eq!(s.painel, Painel::Tasks);
+}
+
+#[test]
+fn tab_e_s_tab_desmarcam_a_task_que_ja_estava_marcada() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('k'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert_eq!(marcadas(&s), Vec::<String>::new());
+    assert_eq!(s.task_atual().unwrap().id, "a2");
+}
+
+#[test]
+fn tab_na_ultima_e_s_tab_na_primeira_marcam_e_ficam_onde_estao() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, s_tab());
+    assert_eq!((marcadas(&s), s.task_idx), (vec!["a1".to_string()], 0));
+    aperta(&mut s, tecla('G'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert_eq!(marcadas(&s), ["a1", "a3"]);
+    assert_eq!(s.task_atual().unwrap().id, "a3");
+}
+
+#[test]
+fn tab_e_s_tab_nos_projetos_vao_as_tasks_sem_marcar() {
+    for k in [codigo(KeyCode::Tab), s_tab()] {
+        let mut s = State::novo(dados_sinteticos());
+        assert_eq!(s.painel, Painel::Projetos);
+        assert_eq!(aperta(&mut s, k), []);
+        assert_eq!(s.painel, Painel::Tasks);
+        assert_eq!(marcadas(&s), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn tab_sem_task_nao_marca_nem_anda() {
+    let mut s = State::novo(Dados::default());
+    s.painel = Painel::Tasks;
+    assert_eq!(aperta(&mut s, codigo(KeyCode::Tab)), []);
+    assert_eq!(s, {
+        let mut igual = State::novo(Dados::default());
+        igual.painel = Painel::Tasks;
+        igual
+    });
+}
+
+#[test]
+fn trocar_de_projeto_e_esc_limpam_as_marcas_e_ir_aos_projetos_nao() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('h'));
+    aperta(&mut s, tecla('l'));
+    assert_eq!(marcadas(&s), ["a1", "a2"]);
+
+    aperta(&mut s, tecla('h'));
+    aperta(&mut s, tecla('j'));
+    assert_eq!(s.projeto_atual().unwrap().nome, "beta");
+    assert_eq!(marcadas(&s), Vec::<String>::new());
+    aperta(&mut s, tecla('k'));
+    assert_eq!(s.projeto_atual().unwrap().nome, "alfa");
+    assert!(!s.marcada("a1"), "voltar não traz as marcas de volta");
+
+    aperta(&mut s, tecla('l'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert!(s.marcada("a1"));
+    aperta(&mut s, codigo(KeyCode::Esc));
+    assert!(!s.marcada("a1"));
+}
+
+#[test]
+fn as_marcas_sao_por_id_e_sobrevivem_ao_reler_menos_as_de_task_que_sumiu() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, tecla('j'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert_eq!(marcadas(&s), ["a2", "a3"]);
+
+    // Uma task nova entra no topo: as posições andam, os ids não.
+    let mut d = dados_sinteticos();
+    d.tasks
+        .insert(0, tarefa("alfa", "a0-nova", "todo", 1, None));
+    d.tasks.insert(3, tarefa("alfa", "a3", "example", 3, None));
+    aplica(
+        &mut s,
+        Evento::Dados {
+            dados: d.clone(),
+            depois: Depois::Manter,
+            saida: String::new(),
+        },
+    );
+    assert_eq!(marcadas(&s), ["a2", "a3"]);
+
+    // `a3` deixa de existir (renomeada, apagada): a marca vai junto.
+    d.tasks.retain(|t| t.id != "a3");
+    aplica(
+        &mut s,
+        Evento::Dados {
+            dados: d,
+            depois: Depois::Manter,
+            saida: String::new(),
+        },
+    );
+    assert_eq!(marcadas(&s), ["a2"]);
+    assert!(!s.marcada("a3"));
+}
+
+#[test]
+fn reler_num_projeto_que_sumiu_nao_leva_as_marcas_para_o_outro() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, codigo(KeyCode::Tab));
+    let mut d = dados_sinteticos();
+    d.projetos.remove(0);
+    d.tasks.retain(|t| t.project != "alfa");
+    aplica(
+        &mut s,
+        Evento::Dados {
+            dados: d,
+            depois: Depois::Manter,
+            saida: String::new(),
+        },
+    );
+    assert_eq!(s.projeto_atual().unwrap().nome, "beta");
+    assert_eq!(marcadas(&s), Vec::<String>::new());
+    assert!(!s.marcada("a1"));
+}
+
+#[test]
+fn a_marca_escondida_segue_marcada_mas_so_as_visiveis_contam() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, tecla('A'));
+    aperta(&mut s, tecla('G'));
+    assert_eq!(s.task_atual().unwrap().id, "a0");
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('g'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert_eq!(marcadas(&s), ["a1", "a0"]);
+
+    aperta(&mut s, tecla('A'));
+    assert_eq!(marcadas(&s), ["a1"]);
+    assert!(s.marcada("a0"), "escondida, mas marcada");
+
+    aperta(&mut s, tecla('/'));
+    digita(&mut s, "a2");
+    assert_eq!(marcadas(&s), Vec::<String>::new());
+    assert!(s.marcada("a1"));
+
+    aperta(&mut s, codigo(KeyCode::Esc));
+    aperta(&mut s, codigo(KeyCode::Esc));
+    assert!(!s.marcada("a1") && !s.marcada("a0"), "Esc limpa tudo");
+}
+
+#[test]
+fn enter_e_e_com_marcadas_pedem_para_abrir_as_visiveis_na_ordem_da_lista() {
+    let mut s = estado_de_tres();
+    // Marcadas de baixo para cima; o cursor fica numa sem marca.
+    aperta(&mut s, tecla('G'));
+    aperta(&mut s, s_tab());
+    aperta(&mut s, tecla('k'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('k'));
+    assert_eq!(marcadas(&s), ["a1", "a3"]);
+    let esperado = [Comando::AbrirVarios(vec![caminho("a1"), caminho("a3")])];
+    assert_eq!(aperta(&mut s, codigo(KeyCode::Enter)), esperado);
+    assert_eq!(aperta(&mut s, tecla('e')), esperado);
+    // Dos projetos, `e` também; o `Enter` só passa o foco.
+    s.painel = Painel::Projetos;
+    assert_eq!(aperta(&mut s, tecla('e')), esperado);
+    assert_eq!(aperta(&mut s, codigo(KeyCode::Enter)), []);
+    assert_eq!(s.painel, Painel::Tasks);
+}
+
+#[test]
+fn com_uma_so_marcada_o_pedido_e_o_de_varias_com_um_caminho() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, tecla('j'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('g'));
+    assert_eq!(
+        aperta(&mut s, tecla('e')),
+        [Comando::AbrirVarios(vec![caminho("a2")])]
+    );
+}
+
+#[test]
+fn so_com_marcas_escondidas_enter_e_e_abrem_a_task_do_cursor() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, tecla('A'));
+    aperta(&mut s, tecla('G'));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('A'));
+    assert_eq!(marcadas(&s), Vec::<String>::new());
+    assert_eq!(aperta(&mut s, tecla('e')), [Comando::Abrir(caminho("a3"))]);
+}
+
+#[test]
+fn s_com_marcadas_grava_so_as_que_mudam_e_conta_as_que_ja_estavam_na_fase() {
+    let mut s = estado_de_tres();
+    // a1 (todo), a2 (check) e a3 (example): para `example`, só a1 e a2 gravam.
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    assert_eq!(marcadas(&s), ["a1", "a2", "a3"]);
+    let pedido = |id: &str| {
+        (
+            id.to_string(),
+            set_de(
+                &caminho(id),
+                PedidoSet {
+                    status: Some("example".into()),
+                    ..PedidoSet::default()
+                },
+            ),
+        )
+    };
+    assert_eq!(
+        escolhe_a_fase(&mut s, "example"),
+        [Comando::ExecutarLote(Lote {
+            fase: "example".into(),
+            escritas: vec![pedido("a1"), pedido("a2")],
+            ja_na_fase: 1,
+        })]
+    );
+    assert_eq!(s.modo, Modo::Normal);
+}
+
+#[test]
+fn s_com_marcadas_so_age_nas_visiveis_e_fecha_a_lista_no_enter() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, codigo(KeyCode::Tab));
+    aperta(&mut s, tecla('/'));
+    digita(&mut s, "a");
+    aperta(&mut s, tecla('1'));
+    aperta(&mut s, codigo(KeyCode::Enter));
+    assert_eq!(marcadas(&s), ["a1"]);
+    let Comando::ExecutarLote(lote) = escolhe_a_fase(&mut s, "check").remove(0) else {
+        panic!("esperava o lote")
+    };
+    let ids: Vec<&str> = lote.escritas.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!((ids, lote.ja_na_fase), (vec!["a1"], 0));
+}
+
+#[test]
+fn s_com_todas_ja_na_fase_nao_chama_o_motor_e_diz_n_de_n() {
+    let mut s = estado_de_tres();
+    aperta(&mut s, tecla('j'));
+    aperta(&mut s, codigo(KeyCode::Tab)); // a2 (check), o cursor desce para a3
+    assert_eq!(escolhe_a_fase(&mut s, "check"), []);
+    let m = s.mensagem.clone().unwrap();
+    assert_eq!((m.texto.as_str(), m.erro), ("fase: check: 1 de 1", false));
+}
+
+#[test]
+fn s_sem_marca_visivel_segue_sendo_o_de_uma_task_so() {
+    let mut s = estado_de_tres();
+    let (_, _, ok) = executar(escolhe_a_fase(&mut s, "example"));
+    assert_eq!(ok, "fase: * example");
+}
+
+#[test]
+fn lote_feito_poe_a_barra_e_pede_a_releitura_mantendo_a_selecao() {
+    for (erro, texto) in [
+        (false, "fase: check: 2 de 2"),
+        (true, "fase: check: 1 de 2 · a2: recusada"),
+    ] {
+        let mut s = estado_de_tres();
+        let comandos = aplica(
+            &mut s,
+            Evento::LoteFeito {
+                texto: texto.into(),
+                erro,
+                depois: Depois::Manter,
+            },
+        );
+        assert_eq!(
+            comandos,
+            [Comando::Reler {
+                depois: Depois::Manter,
+                saida: String::new()
+            }]
+        );
+        let m = s.mensagem.clone().unwrap();
+        assert_eq!((m.texto.as_str(), m.erro), (texto, erro));
+    }
+}

@@ -140,6 +140,16 @@ fn tasks(f: &mut Frame, estado: &State, area: Rect) {
             } else {
                 spans.push(Span::raw("  "));
             }
+            // A marca de `Tab`: sem coluna fixa e sem fundo próprio (o fundo é
+            // do cursor), como o `⛔`.
+            if estado.marcada(&t.id) {
+                spans.push(Span::styled(
+                    "● ",
+                    Style::default()
+                        .fg(Color::Magenta)
+                        .add_modifier(Modifier::BOLD),
+                ));
+            }
             if let Some(a) = &t.archived {
                 spans.push(Span::styled(format!("[{a}] "), apagado()));
             }
@@ -172,6 +182,13 @@ fn tasks(f: &mut Frame, estado: &State, area: Rect) {
 
     let projeto = estado.projeto_atual().map_or("—", |p| p.nome.as_str());
     let mut titulo = format!(" Tasks: {projeto} ");
+    // Só as marcadas que a lista mostra: a escondida pelo filtro ou por
+    // `A`/`S` segue marcada, mas não conta.
+    match visiveis.iter().filter(|t| estado.marcada(&t.id)).count() {
+        0 => {}
+        1 => titulo.push_str("1 marcada "),
+        n => titulo.push_str(&format!("{n} marcadas ")),
+    }
     if estado.mostrar_arquivadas {
         titulo.push_str("+arquivadas ");
     }
@@ -386,7 +403,12 @@ fn modal_pick(
 ) {
     let id = estado.task_atual().map_or("", |t| t.id.as_str());
     let titulo = match escolha {
-        Escolha::Fase => format!(" Fase de {id} "),
+        // Com marcadas visíveis, o `s` é do lote: o título diz de quem.
+        Escolha::Fase => match estado.marcadas_visiveis().as_slice() {
+            [] => format!(" Fase de {id} "),
+            [uma] => format!(" Fase de {} ", uma.id),
+            varias => format!(" Fase de {} marcadas ", varias.len()),
+        },
         Escolha::Arquivar => format!(" Arquivar {id} como "),
     };
     let area = centralizado(f.area(), 44, opcoes.len() as u16 + 2);
@@ -1180,6 +1202,88 @@ mod tests {
         let p = linhas_do(&b, painel(&b, "Preview")).join("\n");
         assert!(p.contains("sem task selecionada"), "{p}");
         assert_eq!(barra(&b), DICA);
+    }
+
+    fn tab() -> KeyEvent {
+        KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)
+    }
+
+    #[test]
+    fn a_marcada_leva_a_bolinha_antes_do_icone_sem_fundo_proprio_e_as_outras_nao_andam() {
+        let sem_marca = desenha(&estado_apos(&teclas("l")), 100, 30).0;
+        let antes = itens(&sem_marca, painel(&sem_marca, "Tasks"));
+        let s = estado_apos(&[tecla('l'), tab()]);
+        let (b, _) = desenha(&s, 100, 30);
+        let tasks = painel(&b, "Tasks");
+        let depois = itens(&b, tasks);
+        assert!(depois[0].contains('●'), "{depois:?}");
+        assert!(
+            depois[0].find('●') < depois[0].find("escrever-spec"),
+            "{depois:?}"
+        );
+        assert_eq!(depois[1..], antes[1..], "só a linha marcada anda");
+        // Dois caracteres a mais na linha: o título, que é o que o painel corta,
+        // perde o fim.
+        assert!(
+            antes[0].starts_with(&depois[0].replacen("● ", "", 1)),
+            "{:?} contra {:?}",
+            depois[0],
+            antes[0]
+        );
+        // O cursor desceu para `medir-tempo`: o destaque é dele, e a marcada
+        // fica sem o fundo do cursor.
+        let em_destaque = destacadas(&b, tasks);
+        assert_eq!(em_destaque.len(), 1, "{em_destaque:?}");
+        assert!(em_destaque[0].contains("medir-tempo"), "{em_destaque:?}");
+    }
+
+    #[test]
+    fn a_bolinha_vem_depois_da_coluna_do_exclamacao_e_antes_do_icone() {
+        // `beta-urgente` tem prioridade alta.
+        let s = estado_apos(&[tecla('j'), tecla('l'), tab()]);
+        let (b, _) = desenha(&s, 100, 30);
+        let linha = itens(&b, painel(&b, "Tasks"))[0].clone();
+        assert!(linha.starts_with('!'), "{linha:?}");
+        assert!(
+            linha.find('!') < linha.find('●') && linha.find('●') < linha.find("beta-urgente"),
+            "{linha:?}"
+        );
+    }
+
+    #[test]
+    fn o_titulo_conta_so_as_marcadas_visiveis_e_sem_marca_e_o_de_antes() {
+        let titulo = |s: &State| {
+            let b = desenha(s, 200, 30).0;
+            linhas(&b)[0].clone()
+        };
+        let sem = titulo(&estado_apos(&teclas("l")));
+        assert!(!sem.contains("marcad"), "{sem}");
+
+        let s = estado_apos(&[tecla('l'), tab(), tab()]);
+        let t = titulo(&s);
+        assert!(t.contains(" Tasks: alfa 2 marcadas "), "{t}");
+
+        // Uma marcada só; e uma que o filtro esconde não conta.
+        let s = estado_apos(&[tecla('l'), tab()]);
+        assert!(titulo(&s).contains(" Tasks: alfa 1 marcada "));
+        let mut t = vec![tecla('l'), tab(), tecla('/')];
+        t.extend(teclas("medir"));
+        let t = titulo(&estado_apos(&t));
+        assert!(!t.contains("marcad") && t.contains("/medir"), "{t}");
+    }
+
+    #[test]
+    fn o_pick_de_fase_com_marcadas_diz_quantas_e_sem_marca_diz_a_task() {
+        let mut t = vec![tecla('l'), tab(), tab()];
+        t.push(tecla('s'));
+        let b = desenha(&estado_apos(&t), 100, 30).0;
+        assert!(texto(&b).contains(" Fase de 2 marcadas "), "{}", texto(&b));
+        let b = desenha(&estado_apos(&teclas("ls")), 100, 30).0;
+        assert!(
+            texto(&b).contains(" Fase de escrever-spec "),
+            "{}",
+            texto(&b)
+        );
     }
 
     #[test]

@@ -20,7 +20,7 @@ use crate::deslocar;
 use crate::escrita;
 use crate::saida::{self, Contexto, Falha, Resultado, Saida};
 use crate::tui::dados::Dados;
-use crate::tui::estado::{Comando, Depois, Escrita, Evento, State, update};
+use crate::tui::estado::{Comando, Depois, Escrita, Evento, Lote, State, update};
 use crate::tui::tela::view;
 
 /// O que a tecla pede ao laço, além de mudar a sessão.
@@ -33,6 +33,10 @@ pub enum Pedido {
     /// Abrir este arquivo (caminho absoluto) no editor: a task selecionada
     /// (`Enter`/`e`) ou o `CURRENT.md` recém-regenerado (`c`).
     Abrir(PathBuf),
+    /// Abrir estes arquivos (caminhos absolutos, na ordem da lista) no editor:
+    /// as tasks marcadas (`Enter`/`e`), todas como buffers e a primeira em
+    /// foco.
+    AbrirVarios(Vec<PathBuf>),
 }
 
 /// De onde a `Sessao` tira o dia: perguntado a cada comando e a cada leitura,
@@ -192,6 +196,12 @@ impl Sessao {
         match comando {
             Comando::Sair => return Some(Pedido::Sair),
             Comando::Abrir(caminho) => return Some(Pedido::Abrir(PathBuf::from(caminho))),
+            Comando::AbrirVarios(caminhos) => {
+                return Some(Pedido::AbrirVarios(
+                    caminhos.into_iter().map(PathBuf::from).collect(),
+                ));
+            }
+            Comando::ExecutarLote(lote) => fila.push_back(self.executar_lote(lote)),
             Comando::AbrirCurrent => match self.regenerar() {
                 Ok(saida) => return Some(Pedido::Abrir(PathBuf::from(saida.stdout))),
                 Err(motivo) => fila.push_back(Evento::Falhou(motivo)),
@@ -222,6 +232,37 @@ impl Sessao {
             }),
         }
         None
+    }
+
+    /// Grava cada task do lote pelo mesmo caminho do `set` de uma só, uma
+    /// depois da outra, e segue depois de uma recusa: não há transação entre
+    /// arquivos (ADR 0050), então o que gravou fica gravado, e a barra conta
+    /// `K de N` e diz o motivo de cada recusa.
+    fn executar_lote(&self, lote: Lote) -> Evento {
+        let Lote {
+            fase,
+            escritas,
+            ja_na_fase,
+        } = lote;
+        let total = ja_na_fase + escritas.len();
+        let mut feitas = ja_na_fase;
+        let mut recusas = Vec::new();
+        for (id, acao) in escritas {
+            match self.escrever(acao) {
+                Ok(_) => feitas += 1,
+                Err(f) => recusas.push(format!("{id}: {}", f.para_a_barra())),
+            }
+        }
+        let mut texto = format!("fase: {fase}: {feitas} de {total}");
+        for recusa in &recusas {
+            texto.push_str(" · ");
+            texto.push_str(recusa);
+        }
+        Evento::LoteFeito {
+            texto,
+            erro: !recusas.is_empty(),
+            depois: Depois::Manter,
+        }
     }
 
     /// Grava pelo mesmo caminho da CLI: lock, leitura, plano do `core` ou
@@ -508,5 +549,140 @@ mod tests {
         let s = Sessao::abrir(home.path(), "2026-11-10").unwrap();
         let b = s.tela(30, 8);
         assert_eq!((b.area.width, b.area.height), (30, 8));
+    }
+
+    // --- seleção múltipla ---------------------------------------------------------
+
+    fn home_com_tres_tasks() -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        for id in ["um", "dois", "tres"] {
+            let task = home
+                .path()
+                .join(format!("ObsidianVault/projects/a/tasks/{id}.md"));
+            std::fs::create_dir_all(task.parent().unwrap()).unwrap();
+            std::fs::write(task, format!("> [!todo] Task {id}\n> [[{id}]]\n")).unwrap();
+        }
+        home
+    }
+
+    fn caminho(home: &tempfile::TempDir, id: &str) -> PathBuf {
+        home.path()
+            .join(format!("ObsidianVault/projects/a/tasks/{id}.md"))
+    }
+
+    fn tab() -> KeyEvent {
+        KeyEvent::from(ratatui::crossterm::event::KeyCode::Tab)
+    }
+
+    /// `s`, anda no pick até a fase de título `titulo` e confirma.
+    fn escolhe_a_fase(s: &mut Sessao, titulo: &str) -> Pedido {
+        s.tecla(tecla('s'));
+        for _ in 0..10 {
+            let crate::tui::estado::Modo::Pick { opcoes, idx, .. } = &s.estado().modo else {
+                panic!("sem o pick")
+            };
+            let alvo = opcoes
+                .iter()
+                .position(|(_, rotulo)| rotulo.ends_with(titulo))
+                .unwrap();
+            if *idx == alvo {
+                break;
+            }
+            let k = if *idx < alvo { 'j' } else { 'k' };
+            s.tecla(tecla(k));
+        }
+        s.tecla(enter())
+    }
+
+    /// Foco nas tasks, `dois`, `tres` e `um` na ordem da lista (a do `list`
+    /// é por fase e id): `Tab` marca as duas primeiras.
+    fn sessao_com_duas_marcadas(home: &tempfile::TempDir) -> Sessao {
+        let mut s = Sessao::abrir(home.path(), "2026-11-10").unwrap();
+        s.tecla(tecla('l'));
+        s.tecla(tab());
+        s.tecla(tab());
+        s
+    }
+
+    #[test]
+    fn enter_com_marcadas_devolve_os_caminhos_na_ordem_da_lista() {
+        let home = home_com_tres_tasks();
+        let mut s = sessao_com_duas_marcadas(&home);
+        assert_eq!(ids(&s), ["dois", "tres", "um"]);
+        assert_eq!(
+            s.tecla(enter()),
+            Pedido::AbrirVarios(vec![caminho(&home, "dois"), caminho(&home, "tres")])
+        );
+    }
+
+    #[test]
+    fn s_em_lote_grava_as_marcadas_e_a_barra_conta() {
+        let home = home_com_tres_tasks();
+        let mut s = sessao_com_duas_marcadas(&home);
+        assert_eq!(escolhe_a_fase(&mut s, "Refinada"), Pedido::Nada);
+        for (id, esperado) in [("dois", "tip"), ("tres", "tip"), ("um", "todo")] {
+            let texto = std::fs::read_to_string(caminho(&home, id)).unwrap();
+            assert!(
+                texto.starts_with(&format!("> [!{esperado}]")),
+                "{id}: {texto}"
+            );
+        }
+        let m = s.estado().mensagem.clone().unwrap();
+        assert_eq!(
+            (m.texto.as_str(), m.erro),
+            ("fase: Refinada: 2 de 2", false)
+        );
+        assert!(s.estado().marcada("dois") && s.estado().marcada("tres"));
+    }
+
+    #[test]
+    fn s_em_lote_segue_depois_da_recusa_e_diz_qual_foi() {
+        let home = home_com_tres_tasks();
+        let mut s = sessao_com_duas_marcadas(&home);
+        std::fs::remove_file(caminho(&home, "dois")).unwrap();
+        escolhe_a_fase(&mut s, "Refinada");
+        let texto = std::fs::read_to_string(caminho(&home, "tres")).unwrap();
+        assert!(texto.starts_with("> [!tip]"), "a seguinte grava: {texto}");
+        let m = s.estado().mensagem.clone().unwrap();
+        assert!(m.erro, "{m:?}");
+        assert!(
+            m.texto.starts_with("fase: Refinada: 1 de 2 · dois: "),
+            "{m:?}"
+        );
+        assert!(
+            !s.estado().marcada("dois"),
+            "a que sumiu do disco perde a marca ao reler"
+        );
+    }
+
+    #[test]
+    fn s_em_lote_com_a_que_ja_esta_na_fase_nao_grava_essa() {
+        let home = home_com_tres_tasks();
+        std::fs::write(caminho(&home, "dois"), "> [!tip] Task dois\n> [[dois]]\n").unwrap();
+        let mut s = Sessao::abrir(home.path(), "2026-11-10").unwrap();
+        s.tecla(tecla('l'));
+        // A lista é por fase: `tres` e `um` (Não iniciada), depois `dois`
+        // (Refinada). Marca `dois` (a última) e `tres` (a primeira).
+        assert_eq!(ids(&s), ["tres", "um", "dois"]);
+        s.tecla(tecla('G'));
+        s.tecla(tab());
+        s.tecla(tecla('g'));
+        s.tecla(tab());
+        assert!(s.estado().marcada("dois") && s.estado().marcada("tres"));
+        let antes = std::fs::metadata(caminho(&home, "dois"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        escolhe_a_fase(&mut s, "Refinada");
+        let depois = std::fs::metadata(caminho(&home, "dois"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(antes, depois, "a que já estava na fase não é regravada");
+        let m = s.estado().mensagem.clone().unwrap();
+        assert_eq!(
+            (m.texto.as_str(), m.erro),
+            ("fase: Refinada: 2 de 2", false)
+        );
     }
 }

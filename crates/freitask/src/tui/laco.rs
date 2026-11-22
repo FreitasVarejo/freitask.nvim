@@ -2,7 +2,7 @@
 //! redesenha, e executa o que ela pede (sair, abrir no editor).
 
 use std::io;
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Output};
 
 use ratatui::DefaultTerminal;
@@ -28,7 +28,12 @@ fn laco(terminal: &mut DefaultTerminal, sessao: &mut Sessao) -> io::Result<()> {
                 Pedido::Nada => {}
                 Pedido::Sair => return Ok(()),
                 Pedido::Abrir(caminho) => {
-                    if abrir(terminal, sessao, &caminho)? {
+                    if abrir(terminal, sessao, &[caminho])? {
+                        return Ok(());
+                    }
+                }
+                Pedido::AbrirVarios(caminhos) => {
+                    if abrir(terminal, sessao, &caminhos)? {
                         return Ok(());
                     }
                 }
@@ -39,22 +44,30 @@ fn laco(terminal: &mut DefaultTerminal, sessao: &mut Sessao) -> io::Result<()> {
     }
 }
 
-/// Abre um arquivo. Devolve verdadeiro quando a TUI deve sair.
+/// Abre os arquivos (um, ou as tasks marcadas na ordem da lista). Devolve
+/// verdadeiro quando a TUI deve sair.
 ///
 /// Dentro de um terminal do Neovim (`$NVIM` é o socket do Neovim pai), abrir
-/// outro Neovim aqui dentro empilharia um editor dentro do outro. Então o
-/// arquivo é aberto NO PAI, e a TUI sai — é o que o lazygit faz no LazyVim.
-/// Fora do Neovim, o `$VISUAL`/`$EDITOR` roda em primeiro plano e a TUI volta
-/// depois.
-fn abrir(terminal: &mut DefaultTerminal, sessao: &mut Sessao, caminho: &Path) -> io::Result<bool> {
-    let caminho = caminho.to_string_lossy();
+/// outro Neovim aqui dentro empilharia um editor dentro do outro. Então os
+/// arquivos são abertos NO PAI, o primeiro em foco, e a TUI sai — é o que o
+/// lazygit faz no LazyVim. Fora do Neovim, o `$VISUAL`/`$EDITOR` roda em
+/// primeiro plano, com um argumento por arquivo, e a TUI volta depois.
+fn abrir(
+    terminal: &mut DefaultTerminal,
+    sessao: &mut Sessao,
+    caminhos: &[PathBuf],
+) -> io::Result<bool> {
+    let caminhos: Vec<String> = caminhos
+        .iter()
+        .map(|c| c.to_string_lossy().into_owned())
+        .collect();
     if let Some(socket) = std::env::var("NVIM").ok().filter(|s| !s.is_empty()) {
         let saida = Command::new("nvim")
             .args([
                 "--server",
                 &socket,
                 "--remote-expr",
-                &expressao_de_abrir(&caminho),
+                &expressao_de_abrir(&caminhos),
             ])
             .output();
         return Ok(match desfecho_do_remote_expr(saida) {
@@ -77,7 +90,7 @@ fn abrir(terminal: &mut DefaultTerminal, sessao: &mut Sessao, caminho: &Path) ->
     ratatui::restore();
     let estado = Command::new(&programa)
         .args(partes)
-        .arg(caminho.as_ref())
+        .args(&caminhos)
         .status();
     *terminal = ratatui::try_init()?;
 
@@ -116,22 +129,31 @@ fn erro_do_editor(programa: &str, estado: io::Result<ExitStatus>) -> Option<Stri
     }
 }
 
-/// A expressão Vim que o Neovim pai avalia para abrir `caminho`.
+/// A expressão Vim que o Neovim pai avalia para abrir `caminhos`.
 ///
 /// `--remote-expr` e não `--remote-send`: teclas mandadas a um buffer de
 /// terminal iriam para o processo dentro dele, não para o Neovim. O código
 /// roda agendado (vim.schedule) para não fechar janela no meio da chamada RPC:
 /// se a janela atual é flutuante (o Snacks.terminal do atalho), ela é fechada
-/// e o arquivo abre na de baixo; senão, abre na janela anterior.
-fn expressao_de_abrir(caminho: &str) -> String {
+/// e o primeiro arquivo abre na de baixo; senão, abre na janela anterior. Os
+/// outros entram como buffers listados (`badd`) sem trocar de buffer, para o
+/// primeiro ficar em foco e nenhum deles disparar a leitura de arquivo que
+/// ninguém está vendo.
+fn expressao_de_abrir(caminhos: &[String]) -> String {
+    let lista = caminhos
+        .iter()
+        .map(|c| string_lua(c))
+        .collect::<Vec<_>>()
+        .join(", ");
     let lua = format!(
-        "(function(p) vim.schedule(function() \
+        "(function(ps) vim.schedule(function() \
            local w = vim.api.nvim_get_current_win() \
            if vim.api.nvim_win_get_config(w).relative ~= \"\" then pcall(vim.api.nvim_win_close, w, true) \
            else vim.cmd(\"wincmd p\") end \
-           vim.cmd.edit(vim.fn.fnameescape(p)) \
-         end) end)({})",
-        string_lua(caminho)
+           for i, p in ipairs(ps) do \
+             if i == 1 then vim.cmd.edit(vim.fn.fnameescape(p)) else vim.cmd.badd(vim.fn.fnameescape(p)) end \
+           end \
+         end) end)({{{lista}}})"
     );
     // String Vim entre aspas simples: a única coisa a escapar é a própria aspa.
     format!("luaeval('{}')", lua.replace('\'', "''"))
@@ -169,16 +191,25 @@ mod tests {
 
     #[test]
     fn aspa_simples_no_caminho_e_dobrada_para_o_vim() {
-        let e = expressao_de_abrir("/v/it's.md");
+        let e = expressao_de_abrir(&["/v/it's.md".into()]);
         assert!(e.starts_with("luaeval('"));
         assert!(e.contains("it''s.md"));
     }
 
     #[test]
     fn a_expressao_leva_o_caminho_como_string_lua() {
-        let e = expressao_de_abrir("/v/a.md");
-        assert!(e.contains("(\"/v/a.md\")"), "{e}");
+        let e = expressao_de_abrir(&["/v/a.md".into()]);
+        assert!(e.contains("({\"/v/a.md\"})"), "{e}");
         assert!(e.ends_with("')"));
+    }
+
+    #[test]
+    fn varios_caminhos_vao_na_ordem_numa_tabela_lua() {
+        let e = expressao_de_abrir(&["/v/a.md".into(), "/v/b c.md".into(), "/v/d.md".into()]);
+        assert!(
+            e.contains("({\"/v/a.md\", \"/v/b c.md\", \"/v/d.md\"})"),
+            "{e}"
+        );
     }
 
     fn saida(codigo: i32, stderr: &str) -> Output {

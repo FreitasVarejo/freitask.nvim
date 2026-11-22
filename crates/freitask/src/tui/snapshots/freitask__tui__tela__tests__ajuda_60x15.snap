@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 712
+assertion_line: 728
 expression: pequena
 ---
 Buffer {
@@ -8,7 +8,8 @@ Buffer {
     content: [
         "╭╭ Teclas ────────────────────────────────────────────────╮╮",
         "││       j/k ↑/↓  mover                                   ││",
-        "││   h/l ←/→ Tab  trocar de painel                        ││",
+        "││       h/l ←/→  trocar de painel                        ││",
+        "││   Tab / S-Tab  marcar e descer / subir                 ││",
         "││  g/G Home/End  topo / fim                              ││",
         "││     Enter / e  abrir a task no editor                  ││",
         "││     C-d / C-u  rolar o preview                         ││",
@@ -18,8 +19,7 @@ Buffer {
         "││             t  editar o título                         ││",
         "││             i  editar a descrição                      ││",
         "││             p  definir / limpar o prazo                ││",
-        "││             r  renomear o id (arquivo e links)         ││",
-        "╰│             b  editar a lista bloqueada-por            │╯",
+        "╰│             r  renomear o id (arquivo e links)         │╯",
         "?╰────────────────────────────────────────────────────────╯ ",
     ],
     styles: [

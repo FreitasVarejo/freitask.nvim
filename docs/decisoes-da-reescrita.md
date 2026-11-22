@@ -1249,6 +1249,48 @@ uma vez no Neovim e mudar a fase de várias.
     ajuda mudam pelo mesmo caminho, depois do código. Um subagente novo
     reavalia o pedido contra a spec e a task.
 
+79. **Reavaliação pedida: 2 dos 32 `.snap` de
+    `crates/freitask/src/tui/snapshots/` mudam com a seleção múltipla,
+    `ajuda_60x15` e `ajuda_100x30`.** A causa é a tabela `ATALHOS`
+    (`atalhos.rs`), de onde a ajuda sai: a linha `h/l ←/→ Tab` virou
+    `h/l ←/→` e ganhou, logo depois, a linha `Tab / S-Tab  marcar e descer /
+    subir` (a decisão 78 já a prevê); a ajuda passa de 23 para 24 linhas.
+    O teste de `tela.rs` que tira os dois `.snap` é
+    `a_ajuda_cabe_inteira_e_lista_toda_linha_da_tabela`, e é o único dos 31 de
+    `tui::tela` que falha no `make test` com o código novo.
+    - **`ajuda_100x30`:** a linha `h/l ←/→ Tab  trocar de painel` vira
+      `h/l ←/→  trocar de painel`; a linha nova entra logo depois; o modal
+      cresce uma linha embaixo: a borda inferior desce de y=26 para y=27 e
+      cobre a linha do painel que ficava abaixo dela. Há uma
+      segunda mudança que o veredito da 78 não citava: a descrição do `Esc`
+      passa de `limpar o filtro e o aviso` a `limpar o filtro, o aviso e as
+      marcas`, porque a tecla agora limpa também as marcas e a ajuda não pode
+      dizer menos do que ela faz. Nenhum teste congelado fixa o texto do `Esc`
+      (`grep` em `tests/aceite/`); se o auditor preferir a frase de hoje, o
+      `.snap` de 100×30 muda só nessa linha. Na cor, só
+      acompanha: o rótulo da linha nova sai em amarelo, como os outros.
+    - **`ajuda_60x15`:** o modal já era cortado em 60×15 (23 linhas em 13).
+      A linha nova entra na segunda posição e a de baixo sai da parte
+      visível: o `b` (`editar a lista bloqueada-por`), que ficava na borda
+      inferior, some, e o `r` passa a ser a última linha. Nada mais.
+    **Os outros 30 não mudam.** Medido: com o código novo, os 31 testes de
+    `tui::tela` rodados com `INSTA_UPDATE=new INSTA_FORCE_PASS=1` só gravam
+    `.snap.new` para esses dois. O `●` e a contagem `N marcadas` só aparecem
+    com alguma marca, e nenhum `.snap` de hoje tem marca; o título do pick de
+    fase só muda com marcas (`Fase de N marcadas`), e o `.snap` `fase_*` não
+    tem. Em cada `.snap` o `assertion_line` do cabeçalho muda (de 708 e 712
+    para 730 e 728), e o insta não o compara.
+    Os candidatos estão fora do repo, em
+    `/tmp/claude-1000/-home-freitaspinhe-dotfiles/e008af06-7c6e-4410-b115-d66a69a44610/scratchpad/snaps-selecao/`
+    (`freitask__tui__tela__tests__ajuda_60x15.snap`,
+    `freitask__tui__tela__tests__ajuda_100x30.snap` e um `SHA256SUMS`), gerados
+    por `env -u CI INSTA_UPDATE=new INSTA_FORCE_PASS=1 cargo test -p freitask
+    --lib tui::tela`, com os `.snap.new` movidos para lá sem o `.new`; os
+    `.snap` do repo não foram tocados. Pedido: cada um dos dois `.snap` vira o
+    candidato, copiado byte a byte e conferido por sha256, sem mudar teste
+    nenhum. Um subagente novo reavalia o pedido contra a spec e a task, e a
+    troca só acontece depois do veredito.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
@@ -1543,3 +1585,28 @@ uma vez no Neovim e mudar a fase de várias.
   `h`. Nas duas tabelas, o rótulo virou `"h/l ←/→  "`, com um comentário que
   explica o vão. A contagem de testes e de asserts não muda. Hash regravado
   no mesmo commit.
+
+- **`ajuda_60x15` e `ajuda_100x30` (`crates/freitask/src/tui/snapshots/`),
+  seleção múltipla.** Pedido na entrada 79. Veredito do subagente
+  reavaliador: **procede, sem ajuste no teste**. Ele regerou os 32 `.snap`
+  numa cópia do working tree, a partir de `.snap` apagados, pelo
+  `scripts/snapshots-novos.sh`, com o `target/` no scratchpad. Os dois
+  candidatos são byte a byte o que o código gera. Os outros 30 saem iguais
+  aos de hoje, tirando o `assertion_line` (728 em 60×15 e 730 em 100×30),
+  que o insta não compara. Em 100×30, a linha `h/l ←/→ Tab` vira
+  `h/l ←/→`, a linha nova `Tab / S-Tab  marcar e descer / subir` entra logo
+  depois, com o rótulo em amarelo como os outros, e a do `Esc` muda. O modal
+  ganha uma linha embaixo: a borda inferior desce de y=26 para y=27 e cobre
+  a linha do painel que ficava abaixo dela. Em 60×15, que já cortava a
+  ajuda, entra a linha nova e o `b` sai da parte visível. A linha do `Esc`
+  (`limpar o filtro, o aviso e as marcas`) é mudança fora do que a 78
+  previa, mas procede: a tecla passou a limpar as marcas (Q4 (b) da task),
+  e a ajuda e o despacho saem da mesma tabela (§3.5). Nenhum aceite fixa
+  esse texto: as tabelas `AJUDA` de `f7-tui/telas.rs` e `AJUDA_DA_7` de
+  `f9b-dependencias-tui/telas.rs` não têm o `Esc`, e o `grep` em
+  `tests/aceite/`, de todas as fatias, não acha a frase. A linha do `Esc`
+  entrou na ajuda pela f7.5, decisão do implementador. O `tela.rs` só ganhou
+  testes (de 27 para 31) e não mudou nenhum. Com os candidatos, os testes do
+  `--lib` passam, e os aceites de todas as fatias também, inclusive os 24 da
+  f13. Mudança: os dois `.snap` trocados pelos candidatos, conferidos por
+  sha256; o teste fica como está.

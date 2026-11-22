@@ -30,6 +30,6 @@ pub mod tela;
 mod propriedades;
 
 pub use dados::{Dados, Projeto};
-pub use estado::{Comando, Depois, Escrita, Evento, State, update};
+pub use estado::{Comando, Depois, Escrita, Evento, Lote, State, update};
 pub use sessao::{Pedido, Sessao};
 pub use tela::view;

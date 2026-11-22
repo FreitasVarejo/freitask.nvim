@@ -1,6 +1,6 @@
 ---
 source: crates/freitask/src/tui/tela.rs
-assertion_line: 708
+assertion_line: 730
 expression: grande.0
 ---
 Buffer {
@@ -10,7 +10,8 @@ Buffer {
         "│ alfa 3           ││  󰗡 escrever-spec  Escrever a spe││Escrever a spec                            │",
         "│ beta 2           ││╭ Teclas ────────────────────────────────────────────────╮ever-spec           │",
         "│                  │││       j/k ↑/↓  mover                                   │                    │",
-        "│                  │││   h/l ←/→ Tab  trocar de painel                        │────────────────────│",
+        "│                  │││       h/l ←/→  trocar de painel                        │────────────────────│",
+        "│                  │││   Tab / S-Tab  marcar e descer / subir                 │                    │",
         "│                  │││  g/G Home/End  topo / fim                              │                    │",
         "│                  │││     Enter / e  abrir a task no editor                  │                    │",
         "│                  │││     C-d / C-u  rolar o preview                         │                    │",
@@ -29,11 +30,10 @@ Buffer {
         "│                  │││             N  novo projeto                            │                    │",
         "│                  │││             c  abrir o CURRENT.md                      │                    │",
         "│                  │││             R  reler o vault                           │                    │",
-        "│                  │││           Esc  limpar o filtro e o aviso               │                    │",
+        "│                  │││           Esc  limpar o filtro, o aviso e as marcas    │                    │",
         "│                  │││             ?  esta ajuda                              │                    │",
         "│                  │││       q / C-c  sair                                    │                    │",
         "│                  ││╰────────────────────────────────────────────────────────╯                    │",
-        "│                  ││                                 ││                                           │",
         "╰──────────────────╯╰─────────────────────────────────╯╰───────────────────────────────────────────╯",
         "? ajuda · n nova · s fase · a arquivar · d largar · e abrir · / filtro · q sair                     ",
     ],
@@ -281,15 +281,16 @@ Buffer {
         x: 19, y: 26, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 20, y: 26, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 21, y: 26, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
+        x: 38, y: 26, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 78, y: 26, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
         x: 79, y: 26, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 99, y: 26, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 27, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 1, y: 27, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 19, y: 27, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 20, y: 27, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 21, y: 27, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
-        x: 54, y: 27, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
-        x: 56, y: 27, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
+        x: 21, y: 27, fg: Yellow, bg: Reset, underline: Reset, modifier: NONE,
+        x: 79, y: 27, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,
         x: 99, y: 27, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
         x: 0, y: 28, fg: Green, bg: Reset, underline: Reset, modifier: NONE,
         x: 20, y: 28, fg: DarkGray, bg: Reset, underline: Reset, modifier: NONE,
