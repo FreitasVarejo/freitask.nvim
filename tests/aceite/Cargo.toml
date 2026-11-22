@@ -56,6 +56,10 @@ name = "f12-preview-markdown"
 path = "f12-preview-markdown/main.rs"
 
 [[test]]
+name = "f13-selecao-multipla"
+path = "f13-selecao-multipla/main.rs"
+
+[[test]]
 name = "f2-leitura"
 path = "f2-leitura/main.rs"
 
