@@ -9,7 +9,9 @@ use crate::util::*;
 /// faz.
 const AJUDA: [(&str, &str); 19] = [
     ("j/k ↑/↓", "mover"),
-    ("h/l ←/→ Tab", "trocar de painel"),
+    // O vão de duas colunas (`{:>14}  ` da ajuda) fecha o rótulo: o de antes,
+    // com o `Tab`, não casa (decisão 78).
+    ("h/l ←/→  ", "trocar de painel"),
     ("g/G", "topo / fim"),
     ("Enter / e", "abrir a task no editor"),
     ("C-d / C-u", "rolar o preview"),

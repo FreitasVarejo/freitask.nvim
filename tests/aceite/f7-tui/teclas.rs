@@ -98,14 +98,14 @@ fn h_l_setas_e_tab_trocam_de_painel() {
     aperta(&mut s, tecla('k'));
     projeto_selecionado(&tela(&s), "alfa");
 
-    // `Tab` alterna: tasks…
+    // `Tab` nos projetos: tasks…
     tab(&mut s);
     aperta(&mut s, tecla('j'));
     let t = tela(&s);
     projeto_selecionado(&t, "alfa");
     selecionada(&t, "medir-tempo");
-    // …e de volta aos projetos.
-    tab(&mut s);
+    // …e de volta aos projetos pelo `h` (nas tasks o `Tab` marca, decisão 78).
+    aperta(&mut s, tecla('h'));
     aperta(&mut s, tecla('j'));
     projeto_selecionado(&tela(&s), "beta");
 }

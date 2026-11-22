@@ -1208,6 +1208,47 @@ tem 43.
     nenhum. Um subagente novo reavalia o pedido contra a spec e a task, e a
     troca só acontece depois do veredito.
 
+## Depois do cutover: seleção múltipla na TUI
+
+O desenho é o da task `selecao-multipla-de-tasks`
+(`~/ObsidianVault/projects/workflow-ia/tasks/selecao-multipla-de-tasks.md`,
+checklist e Q2 a Q5, respondidas pelo dono em 21/11). No painel de tasks, o
+`Tab` marca a task sob o cursor e desce, e o `S-Tab` marca e sobe, como o
+`select_and_next` do picker do LazyVim (Q2: B). No painel de projetos o
+`Tab` segue indo às tasks, e a volta aos projetos fica com `h`/`←`. A spec
+deixou a seleção múltipla de fora por falta de dor medida (tabela "fora");
+a dor é a de 18/11, relatada pelo dono: abrir várias tasks de um projeto de
+uma vez no Neovim e mudar a fase de várias.
+
+78. **Reavaliação pedida: o `Tab` deixa de voltar aos projetos e a linha
+    da ajuda muda.** Três testes congelados dependem do `Tab` de hoje
+    (`Gesto::AlternarPainel` nos dois painéis, `atalhos.rs:97-108`):
+    - `tests/aceite/f7-tui/teclas.rs:101-110`: o teste das teclas de
+      painel aperta `Tab` nos projetos (vai às tasks, e isso não muda) e
+      `Tab` de novo nas tasks, esperando voltar aos projetos. Com o
+      desenho, o segundo `Tab` marca `medir-tempo` e desce, e o `j`
+      seguinte anda nas tasks: `projeto_selecionado(.., "beta")` falha.
+      Pedido: no segundo passo, `tab(&mut s)` vira
+      `aperta(&mut s, tecla('h'))`, e o comentário diz que a volta é pelo
+      `h`. O primeiro `tab` fica, e prova que nos projetos o `Tab` segue
+      indo às tasks. O `h` já é provado como volta no mesmo teste; o que
+      o `Tab` faz nas tasks é o aceite novo que prova.
+    - `tests/aceite/f7-tui/telas.rs:12` e
+      `tests/aceite/f9b-dependencias-tui/telas.rs:296` (a mesma linha,
+      copiada pela 9b, que a task não citava): `("h/l ←/→ Tab", "trocar de
+      painel")`. A ajuda passa a ter `h/l ←/→  trocar de painel` e uma
+      linha nova, `Tab / S-Tab  marcar e descer / subir`. A linha de hoje
+      ficaria errada no painel de tasks. Pedido: nas duas tabelas, o
+      rótulo vira `"h/l ←/→"`. O teste confere `contém`, então o rótulo
+      novo também casaria com a ajuda velha. Quem fixa que o `Tab` saiu
+      desta linha e foi para a nova é o aceite da seleção múltipla, não
+      estes. As tabelas seguem com 19 linhas, e nenhuma outra muda.
+    Os demais usos do `Tab` em `tests/aceite/` são no modal de task nova
+    (`f7-tui/teclas.rs:236-352`) e no passeio aleatório
+    (`f7-tui/passeio.rs:57-58`), e o desenho não os muda. Os `.snap` da
+    ajuda mudam pelo mesmo caminho, depois do código. Um subagente novo
+    reavalia o pedido contra a spec e a task.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
@@ -1473,3 +1514,32 @@ tem 43.
   (refluxo, `▎`, frontmatter, listas): quem prova isso são os testes de
   `preview.rs` e o aceite da f12. Mudança: os 29 `.snap` trocados pelos
   candidatos, conferidos por sha256; o teste fica como está.
+- **`h_l_setas_e_tab_trocam_de_painel` (`tests/aceite/f7-tui/teclas.rs`),
+  `a_ajuda_cabe_inteira_em_100x30` (`tests/aceite/f7-tui/telas.rs`) e
+  `a_ajuda_traz_a_linha_do_b_logo_depois_da_do_r_e_cabe_em_100x30`
+  (`tests/aceite/f9b-dependencias-tui/telas.rs`), seleção múltipla.** Pedido
+  na entrada 78. Veredito do subagente reavaliador: **procede com ajuste**.
+  Ele simulou o desenho numa cópia da árvore: `Tab` e `S-Tab` marcam e andam
+  no painel de tasks, o `Tab` nos projetos vai às tasks, `Esc` e a troca de
+  projeto limpam as marcas, `●` só na linha marcada, e a ajuda tem `h/l ←/→`
+  e a linha nova `Tab / S-Tab`. Com os testes de hoje, falham só os três do
+  pedido. Com a troca, passam os aceites de todas as fatias, inclusive os
+  dois passeios e os PTY. Ficam de fora os três do `f0` que dependem do git
+  e do hash, que a cópia não tem. O `h` no segundo passo procede. O que o
+  teste deixa de provar, o `Tab` nas tasks voltar aos projetos, é o que o
+  desenho tira. O primeiro `tab` segue provando que nos projetos ele vai às
+  tasks. Afirmar ali o que o `Tab` faz nas tasks prenderia a fatia 7 a uma
+  fatia posterior, o que o cabeçalho dela evita (`f7-tui/main.rs:87-89`). O
+  rótulo `"h/l ←/→"` afrouxava: com ele, as duas tabelas passam também
+  contra o código de hoje, que ainda escreve `h/l ←/→ Tab`. O ajuste é
+  `"h/l ←/→  "`, com o vão de duas colunas que o `{:>14}  ` da ajuda põe
+  entre o rótulo e a descrição desde o oráculo (`tui/src/ui.rs` na tag
+  `oraculo-lua`). Ele passa com a ajuda nova e falha com a de hoje, medido
+  nos dois sentidos. Dos 32 `.snap`, mudam só `ajuda_60x15` e
+  `ajuda_100x30`, desde que a contagem no título do painel de tasks só
+  apareça com alguma marca. Mudança: em `teclas.rs`, o segundo
+  `tab(&mut s)` virou `aperta(&mut s, tecla('h'))`, e os dois comentários
+  dizem que o `Tab` vai às tasks a partir dos projetos e que a volta é pelo
+  `h`. Nas duas tabelas, o rótulo virou `"h/l ←/→  "`, com um comentário que
+  explica o vão. A contagem de testes e de asserts não muda. Hash regravado
+  no mesmo commit.
