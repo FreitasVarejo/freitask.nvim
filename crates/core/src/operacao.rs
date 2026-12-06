@@ -60,6 +60,16 @@ fn checa_nao_encerrado(visao: &dyn Visao, project: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// O título e a descrição de um `new`, antes de qualquer outra coisa: quebra de
+/// linha é uso inválido (saída 2), como no `set`, e o `new` não deve ter criado
+/// nem a raiz do vault quando recusa. Não aparam: o `new` grava os dois como
+/// vieram.
+pub fn validar_texto_novo(title: &str, desc: &str) -> Result<(), Recusa> {
+    task::sem_quebra_titulo(title).map_err(Recusa::Uso)?;
+    task::check_desc(desc).map_err(Recusa::Uso)?;
+    Ok(())
+}
+
 /// `freitask new`: valida, recusa id ocupado (inclusive arquivado) e devolve
 /// o caminho da task nova e o plano (a pasta do projeto, se falta, e o
 /// arquivo). O projeto é usado como veio para o caminho, como hoje; só a
@@ -191,7 +201,8 @@ impl SetValidado {
 }
 
 /// Valida o pedido de `set` inteiro antes de qualquer escrita, na ordem de
-/// hoje: fase, título, `volta-em`, `prazo`. `archived` é o tipo de arquivamento da task
+/// hoje: fase, título, descrição, `volta-em`, `prazo`. `archived` é o tipo de
+/// arquivamento da task
 /// (do caminho).
 pub fn validar_set(
     vocab: &Vocab,
@@ -209,16 +220,13 @@ pub fn validar_set(
         None => None,
     };
     let title = match &pedido.title {
-        Some(t) => {
-            let t = trim(t);
-            if t.is_empty() {
-                return Err(Recusa::Uso("o título não pode ficar vazio".into()));
-            }
-            Some(t.to_string())
-        }
+        Some(t) => Some(task::check_titulo(t).map_err(Recusa::Uso)?.to_string()),
         None => None,
     };
-    let desc = pedido.desc.as_deref().map(|d| trim(d).to_string());
+    let desc = match &pedido.desc {
+        Some(d) => Some(task::check_desc(d).map_err(Recusa::Uso)?.to_string()),
+        None => None,
+    };
     let volta_em = match &pedido.volta_em {
         Some(v) => Some(task::check_volta_em(v).map_err(Recusa::Uso)?),
         None => None,
@@ -494,6 +502,45 @@ mod tests {
         assert_eq!(e.codigo(), 2);
         assert!(e.mensagem().contains("amanha"));
         assert!(validar_set(&vo, &p(Some("todo"), None, Some("")), None).is_ok());
+    }
+
+    #[test]
+    fn validar_set_recusa_quebra_de_linha_no_titulo_e_na_descricao_com_uso() {
+        let vo = Vocab::default();
+        let p = |t: Option<&str>, d: Option<&str>| PedidoSet {
+            status: Some("todo".into()),
+            title: t.map(Into::into),
+            desc: d.map(Into::into),
+            ..Default::default()
+        };
+        for q in ["a\nb", "a\rb", "fim\n"] {
+            assert_eq!(
+                validar_set(&vo, &p(Some(q), None), None).unwrap_err(),
+                Recusa::Uso("o título não pode ter quebra de linha".into())
+            );
+            assert_eq!(
+                validar_set(&vo, &p(None, Some(q)), None).unwrap_err(),
+                Recusa::Uso("a descrição não pode ter quebra de linha".into())
+            );
+        }
+        // Título e descrição bons passam, e a descrição vazia segue limpando.
+        assert!(validar_set(&vo, &p(Some("Xis"), Some("")), None).is_ok());
+    }
+
+    #[test]
+    fn validar_texto_novo_recusa_quebra_de_linha_com_uso() {
+        assert_eq!(validar_texto_novo("Xis", ""), Ok(()));
+        assert_eq!(validar_texto_novo(" Xis ", " estado "), Ok(()));
+        for (t, d, msg) in [
+            ("a\nb", "", "o título não pode ter quebra de linha"),
+            ("a\r\nb", "", "o título não pode ter quebra de linha"),
+            ("Xis", "a\nb", "a descrição não pode ter quebra de linha"),
+            ("Xis", "a\rb", "a descrição não pode ter quebra de linha"),
+        ] {
+            let e = validar_texto_novo(t, d).unwrap_err();
+            assert_eq!(e, Recusa::Uso(msg.into()), "{t:?} {d:?}");
+            assert_eq!(e.codigo(), 2);
+        }
     }
 
     #[test]

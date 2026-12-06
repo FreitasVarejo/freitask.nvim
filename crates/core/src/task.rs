@@ -42,6 +42,41 @@ pub fn validate_new(project: &str, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// O título de uma task como se grava: aparado, sem quebra de linha e não
+/// vazio. A quebra é checada ANTES de aparar, porque `trim` também come o `\n` do
+/// fim, e o título mora na linha 1 do callout: uma quebra o parte em duas.
+/// Vale para `new` e `set --title`; erro é uso inválido (CLI sai 2).
+pub fn check_titulo(titulo: &str) -> Result<&str, String> {
+    sem_quebra_titulo(titulo)?;
+    let t = trim(titulo);
+    if t.is_empty() {
+        return Err("o título não pode ficar vazio".into());
+    }
+    Ok(t)
+}
+
+/// Só a regra da quebra de linha do título, para quem não pede o resto.
+pub fn sem_quebra_titulo(titulo: &str) -> Result<(), String> {
+    if tem_quebra(titulo) {
+        return Err("o título não pode ter quebra de linha".into());
+    }
+    Ok(())
+}
+
+/// A descrição de uma task como se grava (aparada). Mora na linha 3 do
+/// callout, então a quebra a parte do mesmo jeito que parte o título. Vazia é
+/// válida: `--desc ""` tira a linha.
+pub fn check_desc(desc: &str) -> Result<&str, String> {
+    if tem_quebra(desc) {
+        return Err("a descrição não pode ter quebra de linha".into());
+    }
+    Ok(trim(desc))
+}
+
+fn tem_quebra(texto: &str) -> bool {
+    texto.contains(['\n', '\r'])
+}
+
 /// O número da fase pedida ao `set`. `done` fica de fora (quem grava `done` é
 /// `archive <id> done`), e uma task em `archived/done/` não troca de fase sem
 /// sair de lá. Erro com `Some(num)` é fase que existe mas foi recusada (CLI
@@ -163,6 +198,38 @@ mod tests {
                 validate_new(r, "x").unwrap_err(),
                 err,
                 "uma noção de reservado só"
+            );
+        }
+    }
+
+    #[test]
+    fn check_titulo_apara_e_recusa_quebra_e_vazio() {
+        assert_eq!(check_titulo("  Xis  "), Ok("Xis"));
+        for t in ["a\nb", "a\rb", "a\r\nb", "fim\n", "\n", " \r "] {
+            assert_eq!(
+                check_titulo(t),
+                Err("o título não pode ter quebra de linha".into()),
+                "{t:?}"
+            );
+        }
+        for t in ["", "   ", "\t", " \t "] {
+            assert_eq!(
+                check_titulo(t),
+                Err("o título não pode ficar vazio".into()),
+                "{t:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn check_desc_apara_aceita_vazia_e_recusa_quebra() {
+        assert_eq!(check_desc("  estado  "), Ok("estado"));
+        assert_eq!(check_desc(""), Ok(""));
+        for d in ["a\nb", "a\rb", "a\r\nb", "fim\n"] {
+            assert_eq!(
+                check_desc(d),
+                Err("a descrição não pode ter quebra de linha".into()),
+                "{d:?}"
             );
         }
     }

@@ -696,7 +696,7 @@ saída `2`, com a mensagem do parser em stderr.
 | ------ | --------- |
 | `0` | ok; `doctor` sem achado pendente |
 | `1` | recusa (task não encontrada, projeto encerrado, `done` por `set`, ciclo de dependência…); `doctor` com achado pendente; `show` de uma task em ciclo |
-| `2` | uso inválido (falta argumento, fase que não existe, data inválida, flag desconhecida, `freitask` sem terminal para a TUI) |
+| `2` | uso inválido (falta argumento, fase que não existe, data inválida, título ou descrição com quebra de linha, flag desconhecida, `freitask` sem terminal para a TUI) |
 | `3` | **conflito de escrita** (o arquivo mudou entre a leitura e a gravação) ou **lock ocupado** por mais de 5 s. Nada foi gravado, e repetir o comando é seguro. |
 
 Os avisos saem em stderr, uma linha cada, com o prefixo `freitask: `;
@@ -781,6 +781,11 @@ arquivo pela metade e uma edição de outro dispositivo nunca ser perdida:
 
 ### Os comandos
 
+`new` e `set` recusam (saída `2`, nada escrito, nem a pasta do projeto nem o
+`CURRENT.md`) quebra de linha (`\n` ou `\r`) no título (`new <título>`,
+`set --title`) e na descrição (`--desc` dos dois), porque os dois moram em linhas
+do callout e a quebra o parte (`o título não pode ter quebra de linha`,
+`a descrição não pode ter quebra de linha`).
 `set` recusa `--status done`: `done` é o que `archive <id> done` grava junto
 com o move. `set --volta-em` e `set --prazo` recusam (saída `2`) o que não é uma
 data `AAAA-MM-DD` de um dia que existe, sem escrever nada do comando, e `""`
@@ -909,7 +914,8 @@ o texto do `freitask help` ainda é o de antes da reescrita e não lista `show`,
 1. **Criar tarefa**: `freitask new <projeto> <id> "<título>" [--desc "<estado>"]`
    (`--json` devolve `{id, path, project}`). É o caminho único onde há shell —
    ele valida (id kebab-case, projeto não reservado, id livre inclusive em
-   `archived/`; projeto novo é criado, menos o encerrado, que se reabre),
+   `archived/`, título e descrição sem quebra de linha; projeto novo é criado,
+   menos o encerrado, que se reabre),
    serializa o bloco pelo mesmo código de todo o resto e **regenera o
    `CURRENT.md`**. Montar o markdown na mão deixa o painel para trás: task criada
    por arquivo não aparecia no board até alguém salvar outra task no Neovim. Na
