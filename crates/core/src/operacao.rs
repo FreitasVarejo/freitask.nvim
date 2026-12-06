@@ -61,11 +61,11 @@ fn checa_nao_encerrado(visao: &dyn Visao, project: &str) -> Result<(), String> {
 }
 
 /// O título e a descrição de um `new`, antes de qualquer outra coisa: quebra de
-/// linha é uso inválido (saída 2), como no `set`, e o `new` não deve ter criado
-/// nem a raiz do vault quando recusa. Não aparam: o `new` grava os dois como
-/// vieram.
+/// linha e título vazio são uso inválido (saída 2), com o critério do `set`, e
+/// o `new` não deve ter criado nem a raiz do vault quando recusa. Não aparam:
+/// o `new` grava os dois como vieram.
 pub fn validar_texto_novo(title: &str, desc: &str) -> Result<(), Recusa> {
-    task::sem_quebra_titulo(title).map_err(Recusa::Uso)?;
+    task::check_titulo(title).map_err(Recusa::Uso)?;
     task::check_desc(desc).map_err(Recusa::Uso)?;
     Ok(())
 }
@@ -528,10 +528,13 @@ mod tests {
     }
 
     #[test]
-    fn validar_texto_novo_recusa_quebra_de_linha_com_uso() {
+    fn validar_texto_novo_recusa_quebra_de_linha_e_titulo_vazio_com_uso() {
         assert_eq!(validar_texto_novo("Xis", ""), Ok(()));
         assert_eq!(validar_texto_novo(" Xis ", " estado "), Ok(()));
         for (t, d, msg) in [
+            ("", "", "o título não pode ficar vazio"),
+            ("   ", "", "o título não pode ficar vazio"),
+            (" \t ", "", "o título não pode ficar vazio"),
             ("a\nb", "", "o título não pode ter quebra de linha"),
             ("a\r\nb", "", "o título não pode ter quebra de linha"),
             ("Xis", "a\nb", "a descrição não pode ter quebra de linha"),

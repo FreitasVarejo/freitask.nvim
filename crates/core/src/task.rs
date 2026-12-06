@@ -55,8 +55,7 @@ pub fn check_titulo(titulo: &str) -> Result<&str, String> {
     Ok(t)
 }
 
-/// Só a regra da quebra de linha do título, para quem não pede o resto.
-pub fn sem_quebra_titulo(titulo: &str) -> Result<(), String> {
+fn sem_quebra_titulo(titulo: &str) -> Result<(), String> {
     if tem_quebra(titulo) {
         return Err("o título não pode ter quebra de linha".into());
     }
