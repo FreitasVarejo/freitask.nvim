@@ -19,6 +19,14 @@ pub fn validate_project(project: &str) -> Result<(), String> {
     if p.contains('/') {
         return Err(format!("projeto não pode conter '/': {p}"));
     }
+    // `freitask new -- --desc id t` criava `projects/--desc/`, uma pasta que
+    // qualquer comando de shell lê como flag. `new-project` já leva o nome pelo
+    // kebab, que tira o hífen do começo.
+    if p.starts_with('-') {
+        return Err(format!(
+            "nome de projeto não pode começar com hífen: \"{p}\""
+        ));
+    }
     if config::is_reserved(p) || p == "." || p == ".." {
         return Err(format!("\"{p}\" é um diretório reservado, não um projeto"));
     }
@@ -199,6 +207,24 @@ mod tests {
                 "uma noção de reservado só"
             );
         }
+    }
+
+    #[test]
+    fn validate_project_recusa_nome_que_comeca_por_hifen() {
+        for nome in ["--desc", "-x", "-", "--", "  -x  "] {
+            let err = validate_project(nome).unwrap_err();
+            assert_eq!(
+                err,
+                format!(
+                    "nome de projeto não pode começar com hífen: \"{}\"",
+                    nome.trim()
+                )
+            );
+            assert_eq!(validate_new(nome, "x").unwrap_err(), err);
+        }
+        // Hífen no meio ou no fim é nome comum.
+        assert!(validate_project("meu-projeto").is_ok());
+        assert!(validate_project("x-").is_ok());
     }
 
     #[test]

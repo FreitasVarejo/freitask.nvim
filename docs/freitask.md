@@ -564,7 +564,7 @@ O `move` recusa — saída `1`, mensagem em stderr, nada escrito — quando:
 - o projeto está **encerrado**. A mensagem aponta `freitask reabrir`, e não o
   `new-project`, que também recusaria;
 - o projeto é **reservado** (`daily`, `templates`, `_encerrados`), a mesma
-  noção do `new`;
+  noção do `new`, ou tem **nome que começa por hífen**;
 - a task **já está** nesse projeto;
 - o **id já está ocupado** no destino, ativo ou arquivado em qualquer tipo — o
   id é o nome da branch, e duas tasks com ele no mesmo projeto não se distinguem.
@@ -787,6 +787,10 @@ arquivo pela metade e uma edição de outro dispositivo nunca ser perdida:
 do callout e a quebra o parte; e o `new` recusa título vazio ou só de espaço,
 como o `set --title` já recusava (`o título não pode ter quebra de linha`,
 `a descrição não pode ter quebra de linha`, `o título não pode ficar vazio`).
+Nome de projeto que começa por hífen (`new -- --desc <id> <título>`) é recusado
+com saída `1` e nada criado, em todo comando que valida o nome do projeto (`new`,
+`move`, `encerrar`, `reabrir`): `nome de projeto não pode começar com hífen:
+"--desc"`. `new-project` não muda: leva o nome pelo `kebab`, que tira o hífen.
 `set` recusa `--status done`: `done` é o que `archive <id> done` grava junto
 com o move. `set --volta-em` e `set --prazo` recusam (saída `2`) o que não é uma
 data `AAAA-MM-DD` de um dia que existe, sem escrever nada do comando, e `""`
