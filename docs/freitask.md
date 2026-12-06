@@ -620,7 +620,12 @@ Arquivar, desarquivar, mudar de projeto e renomear o id são o **mesmo evento** 
 wikilinks que o citam), que varre o vault inteiro reescrevendo os wikilinks.
 Cobre `[[alvo]]`, `[[alvo|alias]]`, embeds `![[...]]` e sufixos
 `#heading` / `^bloco`; preserva o alias, exceto quando ele **era** o id antigo
-(aí acompanha o rename).
+(aí acompanha o rename). O corpo da **própria task** entra na varredura como
+qualquer outra nota: um link dela para ela mesma (`[[projects/p/tasks/foo]]`,
+herdado de uma fusão de tasks, por exemplo) é reescrito pela mesma regra, e o
+aviso `N referência(s) atualizada(s) em M arquivo(s)` conta esses links e a
+própria task como um arquivo. A linha 2 do bloco não entra na conta: ela é
+regravada junto com o arquivo.
 
 Encerrar e reabrir são o mesmo evento para a pasta de um projeto, e passam pelo
 plano de `projeto`: a mesma varredura, trocando o prefixo

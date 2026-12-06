@@ -94,6 +94,31 @@ pub fn referencias(
     (out, refs, arquivos)
 }
 
+/// Reescreve, nas `linhas` da própria task já no endereço novo, os wikilinks que
+/// ainda apontam para o endereço antigo `de`, exatamente como `referencias`
+/// reescreve os de outra nota (mesmo `rewrite_link`: o alvo, o alias que era o
+/// id antigo, o `#heading`; o curto só quando o id muda). Sem isso a task
+/// carregaria links para um caminho que deixou de existir, e o `doctor` não os
+/// repara. O link da linha 2 já saiu certo do `relink_block` e não casa mais.
+/// Devolve quantos links trocou.
+pub fn reescrever_proprios(linhas: &mut Vec<String>, de: &str, para: &str) -> usize {
+    let old = Endereco::de_rel(de);
+    let new = Endereco::de_rel(para);
+    if old.full == new.full {
+        return 0;
+    }
+    // O scanner trata o texto inteiro (a cerca de código atravessa linhas):
+    // junta com `\n`, reescreve e separa de volta. Nenhum alvo novo tem `\n`,
+    // então o número de linhas não muda.
+    let texto = linhas.join("\n");
+    let Some((novo, n)) = links::rewrite_text(&texto, |t, a| links::rewrite_link(t, a, &old, &new))
+    else {
+        return 0;
+    };
+    *linhas = novo.split('\n').map(str::to_string).collect();
+    n
+}
+
 /// Reserializa o bloco para o endereço novo: o link da linha 2 acompanha a
 /// pasta. `id` é o do caminho, usado quando o bloco não tem link (ou sempre,
 /// com `forca_id`). `ajusta` mexe no modelo antes (a fase, ao arquivar). Sem
@@ -121,16 +146,23 @@ fn relink_block(
 }
 
 /// O plano comum: a pasta de destino, o `rename`, a gravação do conteúdo novo
-/// no endereço novo e as referências.
+/// no endereço novo e as referências, a começar pelas da própria task: os
+/// auto-links e, no rename, o id antigo na `bloqueada-por` dela (auto-dependência
+/// escrita à mão; ela não está entre as notas de `referencias`). As duas trocas
+/// contam a task como UM arquivo no aviso.
 fn plano_de(
     cx: &Contexto,
     rel: &str,
     novo_rel: &str,
     bytes: &[u8],
     doc: &Doc,
-    linhas: Vec<String>,
+    mut linhas: Vec<String>,
     renomeio: Option<(&str, &str)>,
 ) -> Deslocamento {
+    let mut proprias = reescrever_proprios(&mut linhas, rel, novo_rel);
+    if let Some((velho_id, novo_id)) = renomeio {
+        proprias += deps::trocar_id(&mut linhas, velho_id, novo_id);
+    }
     let mut plano = Plano::new();
     if let Some((dir, _)) = novo_rel.rsplit_once('/')
         && !cx.visao.dir_existe(dir)
@@ -149,8 +181,12 @@ fn plano_de(
         antes: Some(bytes.to_vec()),
         depois: doc.com_linhas(linhas).to_bytes(),
     });
-    let (escritas, refs, arquivos) = referencias(cx.notas, rel, novo_rel, renomeio);
+    let (escritas, mut refs, mut arquivos) = referencias(cx.notas, rel, novo_rel, renomeio);
     plano.extend(escritas);
+    if proprias > 0 {
+        refs += proprias;
+        arquivos += 1;
+    }
     Deslocamento {
         novo_rel: novo_rel.to_string(),
         plano,
@@ -245,12 +281,9 @@ pub fn renomear(
     m.archived = t.archived.clone();
     let mut linhas = md::splice(&doc.lines, s, e, &model::serialize_block(cx.vocab, &m));
     md::update_frontmatter_key(&mut linhas, "id", novo_id);
-    // A própria task pode citar o id antigo (auto-dependência escrita à mão):
-    // ela não está entre as notas das referências, então se troca aqui.
-    let proprias = deps::trocar_id(&mut linhas, &t.id, novo_id);
     md::append_history_renamed(&mut linhas, &t.id, novo_id, cx.hoje);
     let novo_rel = path::task_rel(&t.project, novo_id, t.archived.as_deref());
-    let mut d = plano_de(
+    Ok(plano_de(
         cx,
         rel,
         &novo_rel,
@@ -258,12 +291,7 @@ pub fn renomear(
         &doc,
         linhas,
         Some((&t.id, novo_id)),
-    );
-    if proprias > 0 {
-        d.refs += proprias;
-        d.arquivos += 1;
-    }
-    Ok(d)
+    ))
 }
 
 /// `move`: leva a task para outro projeto, no mesmo `archived/<tipo>/` se
@@ -602,6 +630,140 @@ mod tests {
         let projetos = vec!["p".to_string(), "q".to_string()];
         let r = mover(&cx, X, "/a", propria.as_bytes(), "q", &projetos).unwrap();
         assert_eq!((r.refs, r.arquivos), (0, 0));
+    }
+
+    const AUTO: &str = "projects/p/tasks/auto.md";
+
+    /// Uma task com os auto-links de sempre no corpo: com alias que é o id, sem
+    /// alias, embed com heading e alias livre, o curto, e um link para outra.
+    fn auto_md(base: &str) -> String {
+        format!(
+            "> [!todo] Auto\n> [[{base}|auto]]\n\nVer [[{base}|auto]], [[{base}]], ![[{base}#N|apelido]], [[auto]], [[projects/p/tasks/outra|outra]].\n"
+        )
+    }
+
+    #[test]
+    fn archive_e_unarchive_reescrevem_os_auto_links_como_os_de_outra_nota() {
+        let vo = Vocab::default();
+        let d = disco(&[AUTO], &["projects/p/tasks"]);
+        let ns = notas(&[("n.md", "[[projects/p/tasks/auto|auto]] [[auto]]\n")]);
+        let cx = Contexto {
+            vocab: &vo,
+            visao: &d,
+            raiz: "/v",
+            notas: &ns,
+            hoje: hoje(),
+        };
+        let r = arquivar(
+            &cx,
+            AUTO,
+            "/a",
+            auto_md("projects/p/tasks/auto").as_bytes(),
+            Some("dropped"),
+        )
+        .unwrap()
+        .unwrap();
+        let novo = "projects/p/tasks/archived/dropped/auto.md";
+        let b = "projects/p/tasks/archived/dropped/auto";
+        assert_eq!(
+            escrita(&r, novo),
+            format!(
+                "> [!todo] Auto\n> [[{b}|auto]]\n\nVer [[{b}|auto]], [[{b}]], ![[{b}#N|apelido]], [[auto]], [[projects/p/tasks/outra|outra]].\n\n## Histórico\n\n- 2026-11-08 — arquivada em `archived/dropped` (abandonado)\n"
+            )
+        );
+        assert_eq!(
+            escrita(&r, "n.md"),
+            format!("[[{b}|auto]] [[auto]]\n"),
+            "a nota de fora ficou igual à própria task"
+        );
+        // 3 na task, 1 na nota; a própria task conta como um arquivo.
+        assert_eq!((r.refs, r.arquivos), (4, 2));
+        // O caminho de volta.
+        let d = disco(&[novo], &["projects/p/tasks"]);
+        let cx = Contexto {
+            visao: &d,
+            notas: &[],
+            ..cx
+        };
+        let volta = format!("> [!todo] Auto\n> [[{b}|auto]]\n\n[[{b}]] e [[{b}#N|x]]\n");
+        let r = arquivar(&cx, novo, "/a", volta.as_bytes(), None)
+            .unwrap()
+            .unwrap();
+        assert!(
+            escrita(&r, AUTO)
+                .contains("\n\n[[projects/p/tasks/auto]] e [[projects/p/tasks/auto#N|x]]\n")
+        );
+        assert_eq!((r.refs, r.arquivos), (2, 1));
+    }
+
+    #[test]
+    fn mover_e_renomear_reescrevem_os_auto_links_e_o_curto_so_no_rename() {
+        let vo = Vocab::default();
+        let d = disco(&[AUTO], &["projects/p/tasks", "projects/q/tasks"]);
+        let cx = Contexto {
+            vocab: &vo,
+            visao: &d,
+            raiz: "/v",
+            notas: &[],
+            hoje: hoje(),
+        };
+        let md = auto_md("projects/p/tasks/auto");
+        let projetos = vec!["p".to_string(), "q".to_string()];
+        let r = mover(&cx, AUTO, "/a", md.as_bytes(), "q", &projetos).unwrap();
+        let q = "projects/q/tasks/auto";
+        assert!(escrita(&r, "projects/q/tasks/auto.md").contains(&format!(
+            "\n\nVer [[{q}|auto]], [[{q}]], ![[{q}#N|apelido]], [[auto]], [[projects/p/tasks/outra|outra]].\n"
+        )));
+        assert_eq!((r.refs, r.arquivos), (3, 1));
+        let r = renomear(&cx, AUTO, "/a", md.as_bytes(), "novo").unwrap();
+        let n = "projects/p/tasks/novo";
+        assert!(escrita(&r, "projects/p/tasks/novo.md").contains(&format!(
+            "\n\nVer [[{n}|novo]], [[{n}]], ![[{n}#N|apelido]], [[novo]], [[projects/p/tasks/outra|outra]].\n"
+        )));
+        assert_eq!((r.refs, r.arquivos), (4, 1));
+    }
+
+    #[test]
+    fn auto_link_e_auto_dependencia_contam_a_task_uma_vez_so() {
+        let vo = Vocab::default();
+        let d = disco(&[AUTO], &["projects/p/tasks"]);
+        let cx = Contexto {
+            vocab: &vo,
+            visao: &d,
+            raiz: "/v",
+            notas: &[],
+            hoje: hoje(),
+        };
+        let md = format!(
+            "---\nbloqueada-por: [auto]\n---\n\n{}",
+            auto_md("projects/p/tasks/auto")
+        );
+        let r = renomear(&cx, AUTO, "/a", md.as_bytes(), "novo").unwrap();
+        assert_eq!((r.refs, r.arquivos), (5, 1));
+    }
+
+    #[test]
+    fn reescrever_proprios_respeita_codigo_e_o_mesmo_endereco() {
+        let mut l: Vec<String> = [
+            "`[[projects/p/tasks/auto]]`",
+            "```",
+            "[[projects/p/tasks/auto]]",
+            "```",
+            "[[projects/p/tasks/auto|auto]]",
+            "",
+        ]
+        .map(String::from)
+        .to_vec();
+        let n = reescrever_proprios(&mut l, AUTO, "projects/p/tasks/archived/done/auto.md");
+        assert_eq!(n, 1, "só o link fora de código");
+        assert_eq!(l[0], "`[[projects/p/tasks/auto]]`");
+        assert_eq!(l[2], "[[projects/p/tasks/auto]]");
+        assert_eq!(l[4], "[[projects/p/tasks/archived/done/auto|auto]]");
+        assert_eq!(l.len(), 6, "o número de linhas não muda");
+        let antes = l.clone();
+        assert_eq!(reescrever_proprios(&mut l, AUTO, AUTO), 0);
+        assert_eq!(reescrever_proprios(&mut Vec::new(), AUTO, "x/y.md"), 0);
+        assert_eq!(l, antes);
     }
 
     #[test]
