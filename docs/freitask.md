@@ -925,8 +925,7 @@ o texto do `freitask help` ainda é o de antes da reescrita e não lista `show`,
    (`--json` devolve `{id, path, project}`). É o caminho único onde há shell —
    ele valida (id kebab-case, projeto não reservado, id livre inclusive em
    `archived/`, título não vazio, título e descrição sem quebra de linha; projeto
-   novo é criado,
-   menos o encerrado, que se reabre),
+   novo é criado, menos o encerrado, que se reabre),
    serializa o bloco pelo mesmo código de todo o resto e **regenera o
    `CURRENT.md`**. Montar o markdown na mão deixa o painel para trás: task criada
    por arquivo não aparecia no board até alguém salvar outra task no Neovim. Na
