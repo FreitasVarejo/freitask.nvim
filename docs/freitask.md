@@ -794,7 +794,7 @@ como o `set --title` já recusava (`o título não pode ter quebra de linha`,
 `a descrição não pode ter quebra de linha`, `o título não pode ficar vazio`).
 Nome de projeto que começa por hífen (`new -- --desc <id> <título>`) é recusado
 com saída `1` e nada criado, em todo comando que valida o nome do projeto (`new`,
-`move`, `encerrar`, `reabrir`): `nome de projeto não pode começar com hífen:
+`move`, `rename`, `encerrar`, `reabrir`): `nome de projeto não pode começar com hífen:
 "--desc"`. `new-project` não muda: leva o nome pelo `kebab`, que tira o hífen.
 `set` recusa `--status done`: `done` é o que `archive <id> done` grava junto
 com o move. `set --volta-em` e `set --prazo` recusam (saída `2`) o que não é uma
