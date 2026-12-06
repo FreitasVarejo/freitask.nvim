@@ -15,9 +15,21 @@ use crate::tui::sessao::{Pedido, Sessao};
 pub fn rodar(sessao: &mut Sessao) -> io::Result<()> {
     // `try_init`, e não `init`: terminal que não abre é erro (saída 1,
     // decisão f7.3), não pânico.
-    let resultado = ratatui::try_init().and_then(|mut terminal| laco(&mut terminal, sessao));
+    let resultado = iniciar().and_then(|mut terminal| laco(&mut terminal, sessao));
     ratatui::restore();
     resultado
+}
+
+/// Abre o terminal da TUI com a tela inteira limpa. Sem tela alternativa (o
+/// tmux do dono liga `alternate-screen off`), o `try_init` desenha por cima do
+/// que já estava lá, e o ratatui só repinta as células que mudam em relação ao
+/// seu buffer vazio: o interior dos painéis ficava com o texto do shell, ou da
+/// tela do editor ao voltar dele. `clear` apaga a tela e zera o buffer, então
+/// o primeiro desenho pinta tudo.
+fn iniciar() -> io::Result<DefaultTerminal> {
+    let mut terminal = ratatui::try_init()?;
+    terminal.clear()?;
+    Ok(terminal)
 }
 
 fn laco(terminal: &mut DefaultTerminal, sessao: &mut Sessao) -> io::Result<()> {
@@ -92,7 +104,7 @@ fn abrir(
         .args(partes)
         .args(&caminhos)
         .status();
-    *terminal = ratatui::try_init()?;
+    *terminal = iniciar()?;
 
     let erro = erro_do_editor(&programa, estado);
     sessao.voltou_do_editor(erro);
