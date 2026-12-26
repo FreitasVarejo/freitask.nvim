@@ -352,6 +352,10 @@ impl Visao for Vault {
     fn dir_existe(&self, rel: &str) -> bool {
         self.caminho(rel).is_dir()
     }
+
+    fn projetos(&self) -> Vec<String> {
+        Vault::projetos(self)
+    }
 }
 
 fn juntar(dir: &str, nome: &str) -> String {

@@ -4,6 +4,7 @@
 
 use crate::config;
 use crate::date::Date;
+use crate::meta;
 use crate::model::{self, Model};
 use crate::path;
 use crate::status::Vocab;
@@ -121,6 +122,18 @@ pub fn check_volta_em(text: &str) -> Result<Option<String>, String> {
 /// Idem para `set --prazo`.
 pub fn check_prazo(text: &str) -> Result<Option<String>, String> {
     check_data("prazo", text)
+}
+
+/// Valida `set --prioridade`: `alta` grava o valor, `normal` tira a linha
+/// (`None`); o resto é erro.
+pub fn check_prioridade(text: &str) -> Result<Option<&'static str>, String> {
+    match text {
+        meta::HIGH => Ok(Some(meta::HIGH)),
+        "normal" => Ok(None),
+        outro => Err(format!(
+            "prioridade desconhecida: \"{outro}\" (use alta ou normal)"
+        )),
+    }
 }
 
 fn check_data(_campo: &str, text: &str) -> Result<Option<String>, String> {

@@ -360,6 +360,9 @@ mod tests {
         fn dir_existe(&self, rel: &str) -> bool {
             self.dirs.contains(rel)
         }
+        fn projetos(&self) -> Vec<String> {
+            Vec::new()
+        }
     }
 
     fn disco(arquivos: &[&str], dirs: &[&str]) -> Disco {
