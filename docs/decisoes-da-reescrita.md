@@ -1291,6 +1291,55 @@ uma vez no Neovim e mudar a fase de várias.
     nenhum. Um subagente novo reavalia o pedido contra a spec e a task, e a
     troca só acontece depois do veredito.
 
+## Depois do cutover: ajustes pequenos, itens 4 a 7
+
+Em 26/12 o dono escolheu a opção B das quatro perguntas do relato de 06/12
+(`~/dev/lote-12-06/relato-l1-freitask.md`, §3) e aprovou mudar, por este
+contrato, só os aceites congelados que elas contradizem. A decisão está na
+task `ajustes-pequenos-do-freitask`, "Decidido em 26/12, com o dono". O
+candidato é um patch fora do repo,
+`~/dev/lote-12-26/f4/aceite-congelado.patch`, e os testes novos são a fatia
+`f15-ajustes-pequenos-itens-4-a-7`.
+
+80. **Reavaliação pedida, item 4: `new` recusa id que já existe em outro
+    projeto.** `new_aceita_id_que_existe_em_outro_projeto`
+    (`f3-escrita/main.rs`) vira `new_recusa_id_que_existe_em_outro_projeto`:
+    mesma fixture e mesmo comando, saída 1, a mensagem do id repetido no mesmo
+    projeto com o caminho de quem já o tem, nada gravado. A regra é só do
+    `new`: `rename_aceita_id_que_existe_em_outro_projeto` (fatia 4) não muda.
+    O id que só existe num projeto encerrado não se fixa em teste nenhum. O
+    cenário `recusas` do diferencial (`tests/diferencial/src/cenarios.rs:333`)
+    passa a divergir do oráculo; a cobertura em `divergencias.toml` é pedido à
+    parte.
+81. **Reavaliação pedida, item 5: leitura sem vault é erro.** Sem
+    `$HOME/ObsidianVault`, `list`, `projects`, `show` e `doctor` saem 1 com
+    `freitask: vault não encontrado: <HOME>/ObsidianVault` e stdout vazio; não
+    criam nada. Vault vazio que existe segue devolvendo `[]`, `statuses`,
+    `help` e `version` não mudam, e a escrita segue criando o vault. Mudam
+    oito testes de `f2-leitura/main.rs` e
+    `doctor_sem_fix_num_home_sem_vault_nao_cria_o_vault` de
+    `f5-projeto-e-doctor/main.rs`. Os dois `schema_*` que usavam o HOME sem
+    vault para obter `[]` passam a usar um vault vazio. O cenário
+    `leitura-pura-sem-vault` no corpus `home-vazio` passa a divergir do
+    oráculo; a cobertura em `divergencias.toml` é pedido à parte. A f15 ganha
+    um teste de que `new` num HOME sem `ObsidianVault/` sai 0 e cria o vault.
+82. **Reavaliação pedida, item 6: a decisão 15 é revogada quanto a `show`,
+    `version` e às flags do `set`;** `help --json` segue fora do usage. O de
+    `freitask help` ganha os parágrafos de `show` e `version` (o texto que já
+    estava em `usage::EXTRAS`) e, no `set`, as flags `--prazo`,
+    `--bloqueada-por` e `--prioridade`, com cinco linhas de prosa sobre elas.
+    Em `f6-acabamento-da-cli/main.rs` mudam as constantes do usage e o nome de
+    dois testes que diziam "de hoje"; o resto dos corpos fica igual. O texto
+    inteiro proposto está em `~/dev/lote-12-26/f4/usage-novo.txt`. O `help`
+    diverge do oráculo nos cenários que o imprimem; a cobertura em
+    `divergencias.toml` entra como cláusula `tambem` de um id existente, porque
+    `divergencias_tem_exatamente_d1_a_d10` (`f0-fundacao/main.rs`) proíbe um
+    D11.
+83. **Reavaliação pedida, item 7: `set --prioridade alta|normal`.** Os dois
+    testes de `help --json` que listam as flags de valor do `set`
+    (`f6-acabamento-da-cli/main.rs`) ganham `prioridade`; um deles passa de
+    "seis" para "sete" no nome.
+
 ## Testes reavaliados
 
 - **D2 (`divergencias.toml`), fatia 3.** Pedido na entrada 32. Veredito do
@@ -1610,3 +1659,18 @@ uma vez no Neovim e mudar a fase de várias.
   `--lib` passam, e os aceites de todas as fatias também, inclusive os 24 da
   f13. Mudança: os dois `.snap` trocados pelos candidatos, conferidos por
   sha256; o teste fica como está.
+
+- **Aceites que os itens 4 a 7 dos ajustes pequenos contradizem (f2, f3, f5
+  e f6).** Pedidos nas entradas 80 a 83. Veredito do subagente reavaliador,
+  em 26/12: **procedem**; a 80, a 81 e a 82 com ajuste no texto da entrada,
+  já feito, e a 81 com um teste a mais na f15; nenhum hunk do patch muda. Ele
+  conferiu que todo hunk de corpo de teste cai na lista que o dono aprovou e
+  numa das quatro decisões. As asserções de `[]` e de "consistente" viraram
+  recusa exata (código, stderr e stdout), e o caso do vault vazio segue
+  coberto em `list_json_num_vault_sem_task_devolve_array_vazio` e nos dois
+  `schema_*`. O usage segue comparado byte a byte, e as cinco linhas novas do
+  `set` são verdadeiras contra `task.rs`, `deps.rs` e `meta.rs`. As cláusulas
+  do `divergencias.toml` para os itens 4 e 5 não estavam no que o dono
+  aprovou e esperam o OK dele. Até o patch ser aplicado, `make aceite` fica
+  vermelho nesses testes; quem o aplica é o dono, porque a sessão não edita
+  aceite congelado. O hash se regrava no mesmo commit.
