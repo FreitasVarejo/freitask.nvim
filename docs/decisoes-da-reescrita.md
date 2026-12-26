@@ -1308,7 +1308,7 @@ candidato é um patch fora do repo,
     projeto com o caminho de quem já o tem, nada gravado. A regra é só do
     `new`: `rename_aceita_id_que_existe_em_outro_projeto` (fatia 4) não muda.
     O id que só existe num projeto encerrado não se fixa em teste nenhum. O
-    cenário `recusas` do diferencial (`tests/diferencial/src/cenarios.rs:333`)
+    cenário `recusas-escrita` do diferencial (`tests/diferencial/src/cenarios.rs:333`)
     passa a divergir do oráculo; a cobertura em `divergencias.toml` é pedido à
     parte.
 81. **Reavaliação pedida, item 5: leitura sem vault é erro.** Sem
@@ -1339,6 +1339,18 @@ candidato é um patch fora do repo,
     testes de `help --json` que listam as flags de valor do `set`
     (`f6-acabamento-da-cli/main.rs`) ganham `prioridade`; um deles passa de
     "seis" para "sete" no nome.
+84. **Reavaliação pedida, `divergencias.toml`: uma cláusula `tambem` na D10
+    para o usage novo (entrada 82).** Cobre as 16 linhas a mais (15
+    textos, porque a linha em branco conta duas vezes) e a linha trocada do
+    `set`, uma a uma, em stdout e stderr dos três cenários que
+    imprimem o texto inteiro: `leituras`, `kebab-e-statuses` e
+    `leitura-pura-sem-vault`. Medido com `make diff`: 6429 diferenças fora da
+    lista sem ela, 3951 com ela, e nenhuma das que ficam é do usage. O
+    candidato é `~/dev/lote-12-26/f4/divergencias-help.patch`. As 3951 não
+    entram neste pedido: 3831 do item 4 (`recusas-escrita`, onde a task a mais
+    do oráculo desloca o array do `list --json --archived`), 57 do item 5
+    (`home-vazio`) e 63 do `link-pendurado` que o oráculo acusa em dois
+    arquivos do vault real, causa anterior a esta mudança.
 
 ## Testes reavaliados
 
@@ -1674,3 +1686,13 @@ candidato é um patch fora do repo,
   aprovou e esperam o OK dele. Até o patch ser aplicado, `make aceite` fica
   vermelho nesses testes; quem o aplica é o dono, porque a sessão não edita
   aceite congelado. O hash se regrava no mesmo commit.
+- **D10 (`divergencias.toml`), o usage novo.** Pedido na entrada 84.
+  Veredito do subagente reavaliador, em 26/12: **procede com ajuste**. Uma
+  das alternativas é a linha vazia, e com `\d+` nos totais uma linha em
+  branco a mais em `list` ou `projects` passaria coberta. O `detalhe` fixa os
+  números medidos: linha 59 ou 61, e 103/119 ou 105/121 linhas. Aplicada ao
+  log, a cláusula cobre 2482 diferenças, todas do usage; as duas rodadas
+  diferem em 4 no corpus real, sem causa provada. As 3951 que ficam fecham
+  nas três causas da entrada. O que a cláusula ainda esconderia (linha nova
+  fora de ordem) quebra o aceite da f6, que compara o usage byte a byte.
+  Entra no mesmo commit do dono que troca os aceites.
