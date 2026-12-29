@@ -29,8 +29,8 @@
 //!   linha 2 de uma task reparada deixa de ser achado;
 //! - `ok` do JSON é "não houve achado", mesmo reparado, como hoje; `findings`
 //!   vazio é `[]` (o schema recusa o `{}` que o `vim.json.encode` daria);
-//! - num HOME sem `ObsidianVault/`, o `doctor` diz `vault consistente` e sai 0
-//!   sem criar o vault (a regra do `list` na fatia 2);
+//! - num HOME sem `ObsidianVault/`, o `doctor` diz `vault não encontrado` e
+//!   sai 1 sem criar o vault (a regra do `list` na fatia 2, reavaliada);
 //! - o `doctor` sem `--fix` não toma o lock (é leitura, §1.5) e roda com ele
 //!   ocupado; `encerrar`, `reabrir` e `doctor --fix` esperam até 5 s e saem 3;
 //! - I7 no `doctor`: `sync-conflict` vale para `*.sync-conflict-*.md` em
@@ -2510,15 +2510,15 @@ fn doctor_sem_fix_nao_cria_nada() {
 #[test]
 fn doctor_sem_fix_num_home_sem_vault_nao_cria_o_vault() {
     let home = home_sem_vault();
-    sucesso(&roda(home.path(), &["doctor"]), CONSISTENTE, "");
-    let saida = roda(home.path(), &["doctor", "--json"]);
-    ok(&saida);
-    assert_eq!(json(&saida), json!({"ok": true, "findings": []}));
-    sucesso(&roda(home.path(), &["doctor", "--quiet"]), "", "");
+    let msg = format!("vault não encontrado: {}", vault(home.path()).display());
+    recusa(&roda(home.path(), &["doctor"]), 1, &msg);
+    recusa(&roda(home.path(), &["doctor", "--json"]), 1, &msg);
+    recusa(&roda(home.path(), &["doctor", "--quiet"]), 1, &msg);
     assert!(
         !vault(home.path()).exists(),
         "ObsidianVault/ não foi criado"
     );
+    assert_eq!(entradas(home.path()), Vec::<String>::new());
 }
 
 #[test]

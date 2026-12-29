@@ -105,6 +105,13 @@ cenario = '.*'
 onde = '^(json:(/\d+)?/(notes|historico|checklist|bloqueada_por|bloqueada|bloqueia|prazo|dias_para_o_prazo|ciclo)|json:/findings(/\d+(/\w+)?)?|codigo|stdout|stderr)$'
 detalhe = '^só em B|temporario-orfao|dependencia-pendurada|dependencia-ciclica|prazo-invalido|prazo-antes-da-volta|^só B é JSON$|^\d+ linhas em A, 0 em B; a primeira a mais em A: "freitask: comando desconhecido: (version|show)"$'
 
+# O usage deixou de ser byte a byte o do oráculo (decisão 82): as linhas novas
+# do `set`, do `show` e do `version`, uma a uma, onde o texto inteiro sai.
+[[divergencia.tambem]]
+cenario = '::(leituras|kebab-e-statuses|leitura-pura-sem-vault)$'
+onde = '^(stdout|stderr)$'
+detalhe = '^linha (59|61): A="                            \[--volta-em AAAA-MM-DD\]" B="                            \[--volta-em AAAA-MM-DD\] \[--prazo AAAA-MM-DD\]"$|^(103 linhas em A, 119|105 linhas em A, 121) em B; a primeira a mais em B: "(|                            \[--bloqueada-por \\"<id,id>\\"\] \[--prioridade <alta\|normal>\]|      \(x, y\)` quando houver dependências, e `prazo: AAAA-MM-DD \(em N dias\)` ou|      Imprime `freitask <versão>`; com --json, `\{\\"freitask\\": \\"<versão>\\", \\"json\\": 1\}`\.|      Mostra o bloco da task e, embaixo, `bloqueada por: a, b` e `bloqueia: N|      `\(vencido há N dias\)` quando houver prazo\. Com ciclo de dependências,|      `--prazo` grava a data informativa `prazo:`, com a mesma validação; `\\"\\"`|      `--prioridade alta` grava `prioridade: alta` no frontmatter e `normal`|      com os campos de uma linha do `list --json` mais `ciclo` \(array ou null\)\.|      imprime `CICLO: a → b → a` em stderr e sai 1\. `--json` devolve um objeto|      limpa\. Recusa id que não existe ou é ambíguo, a própria task e ciclo\.|      limpa\. `--bloqueada-por` substitui a lista de ids que a task espera; `\\"\\"`|      tira a linha; recusa outro valor\.|  freitask show <id\|caminho> \[--json\]|  freitask version \[--json\])"$'
+
 [[divergencia]]
 id = "D8"
 motivo = "`<sub> --help` e `<sub> -h` imprimem o trecho do usage do subcomando e saem 0, sem abrir o vault. Hoje o oráculo executa o subcomando (`doctor --help` roda o doctor) ou falha por falta de argumento (saída 2, mensagem em stderr). Neste cenário também ficam aqui as saídas dos comandos novos que D10 não casou pelo detalhe."

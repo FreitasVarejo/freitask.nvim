@@ -331,6 +331,20 @@ fn home_completo() -> tempfile::TempDir {
     home
 }
 
+/// Afirma a recusa de uma leitura num HOME sem `ObsidianVault/`: saída 1,
+/// stdout vazio e a mensagem com o caminho absoluto do vault que falta.
+fn vault_nao_encontrado(saida: &Saida, home: &Path) {
+    assert_eq!(saida.codigo, Some(1), "stderr: {:?}", saida.stderr);
+    assert_eq!(saida.stdout, "", "stdout tem de ficar vazio numa recusa");
+    assert_eq!(
+        saida.stderr,
+        format!(
+            "freitask: vault não encontrado: {}\n",
+            vault(home).display()
+        )
+    );
+}
+
 // ---------------------------------------------------------------------------
 // `freitask list --json`: forma
 // ---------------------------------------------------------------------------
@@ -345,11 +359,11 @@ fn list_json_num_vault_sem_task_devolve_array_vazio() {
 }
 
 #[test]
-fn list_json_num_home_sem_vault_devolve_array_vazio_e_sai_0() {
+fn list_json_num_home_sem_vault_diz_que_o_vault_falta_e_sai_1() {
     let home = home_sem_vault();
     let saida = roda(home.path(), &["list", "--json"]);
-    ok(&saida);
-    assert_eq!(json(&saida), json!([]));
+    vault_nao_encontrado(&saida, home.path());
+    assert!(!vault(home.path()).exists());
 }
 
 #[test]
@@ -1353,11 +1367,11 @@ fn list_texto_num_vault_sem_task_nao_imprime_nada() {
 }
 
 #[test]
-fn list_texto_num_home_sem_vault_nao_imprime_nada_e_sai_0() {
+fn list_texto_num_home_sem_vault_diz_que_o_vault_falta_e_sai_1() {
     let home = home_sem_vault();
     let saida = roda(home.path(), &["list"]);
-    ok(&saida);
-    assert_eq!(saida.stdout, "");
+    vault_nao_encontrado(&saida, home.path());
+    assert!(!vault(home.path()).exists());
 }
 
 // ---------------------------------------------------------------------------
@@ -1745,11 +1759,11 @@ fn projects_json_num_vault_sem_projects_devolve_array_vazio() {
 }
 
 #[test]
-fn projects_json_num_home_sem_vault_devolve_array_vazio_e_sai_0() {
+fn projects_json_num_home_sem_vault_diz_que_o_vault_falta_e_sai_1() {
     let home = home_sem_vault();
     let saida = roda(home.path(), &["projects", "--json"]);
-    ok(&saida);
-    assert_eq!(json(&saida), json!([]));
+    vault_nao_encontrado(&saida, home.path());
+    assert!(!vault(home.path()).exists());
 }
 
 #[test]
@@ -1779,11 +1793,11 @@ fn projects_texto_nome_maior_que_a_coluna_nao_e_cortado() {
 }
 
 #[test]
-fn projects_texto_num_home_sem_vault_nao_imprime_nada_e_sai_0() {
+fn projects_texto_num_home_sem_vault_diz_que_o_vault_falta_e_sai_1() {
     let home = home_sem_vault();
     let saida = roda(home.path(), &["projects"]);
-    ok(&saida);
-    assert_eq!(saida.stdout, "");
+    vault_nao_encontrado(&saida, home.path());
+    assert!(!vault(home.path()).exists());
 }
 
 // ---------------------------------------------------------------------------
@@ -2348,13 +2362,17 @@ fn show_recusado_num_vault_vazio_tambem_nao_cria_nada() {
 }
 
 #[test]
-fn leituras_num_home_sem_vault_saem_0_e_nao_criam_o_vault() {
+fn leituras_num_home_sem_vault_nao_criam_o_vault_e_as_que_o_leem_saem_1() {
     let home = home_sem_vault();
     for args in LEITURAS {
         if args[0] == "show" {
             continue;
         }
         let saida = roda(home.path(), args);
+        if matches!(args[0], "list" | "projects") {
+            vault_nao_encontrado(&saida, home.path());
+            continue;
+        }
         assert_eq!(saida.codigo, Some(0), "freitask {args:?}: {}", saida.stderr);
         assert_eq!(saida.stderr, "", "freitask {args:?}");
     }
@@ -2366,14 +2384,12 @@ fn leituras_num_home_sem_vault_saem_0_e_nao_criam_o_vault() {
 }
 
 #[test]
-fn list_json_e_projects_json_num_home_sem_vault_sao_arrays_vazios() {
+fn list_json_e_projects_json_num_home_sem_vault_nao_sao_arrays_vazios() {
     let home = home_sem_vault();
     let lista = roda(home.path(), &["list", "--json"]);
-    ok(&lista);
-    assert_eq!(json(&lista), json!([]));
+    vault_nao_encontrado(&lista, home.path());
     let projetos = roda(home.path(), &["projects", "--json"]);
-    ok(&projetos);
-    assert_eq!(json(&projetos), json!([]));
+    vault_nao_encontrado(&projetos, home.path());
     assert!(!vault(home.path()).exists());
 }
 
@@ -2530,7 +2546,7 @@ fn schema_list_valida_a_saida_de_list_json_archived() {
 
 #[test]
 fn schema_list_valida_o_array_vazio() {
-    let home = home_sem_vault();
+    let home = home_com_vault_vazio();
     let saida = roda(home.path(), &["list", "--json"]);
     ok(&saida);
     valida("list", &json(&saida));
@@ -2604,7 +2620,7 @@ fn schema_projects_valida_a_saida_de_projects_json() {
     let v = json(&saida);
     assert!(!v.as_array().expect("array").is_empty());
     valida("projects", &v);
-    let vazio = roda(home_sem_vault().path(), &["projects", "--json"]);
+    let vazio = roda(home_com_vault_vazio().path(), &["projects", "--json"]);
     ok(&vazio);
     valida("projects", &json(&vazio));
 }
