@@ -468,38 +468,33 @@ não se escolhe no `s`: é o que `archive <id> done` grava junto com o move.
 
 ### Arquivar / desarquivar / deletar
 
-**Arquivar move o arquivo** para `projects/<projeto>/tasks/archived/<tipo>/<id>.md`,
-e **a fase acompanha a pasta**: arquivar como `done` grava o callout `done`, e
-desarquivar uma task `done` a devolve como `check` (Pronta). Só `done` tem essa
-regra, porque só ele tem callout — `dropped` e `failed` são destinos sem fase
-correspondente. O
-**caminho é a única fonte de verdade** do arquivamento — não existe flag no
-frontmatter, do mesmo jeito que o status vem só do callout: `tasks/<id>.md` é
-ativa, `tasks/archived/<tipo>/<id>.md` é arquivada, e `list`, o painel e a TUI
-só enxergam as ativas, a não ser que se peça as arquivadas.
+O passo a passo está em [Como arquivar uma tarefa](arquivar-tarefas.md), e o
+porquê, em
+[Por que o caminho diz se a tarefa está arquivada](por-que-o-caminho-e-o-estado.md).
+
+O **caminho é a única fonte de verdade** do arquivamento: `tasks/<id>.md` é
+ativa, `tasks/archived/<tipo>/<id>.md` é arquivada, e não existe flag no
+frontmatter. O painel mostra só as ativas; `list` e a TUI também, a não ser que
+se peça as arquivadas.
 
 Os tipos são **três**:
 
-| tipo | quando |
-| ---- | ------ |
-| `done` | concluída |
-| `dropped` | decidi não fazer / parei de tocar |
-| `failed` | tentei e não deu |
+| tipo | quando | sugerido quando a fase é |
+| ---- | ------ | ------------------------ |
+| `done` | concluída | `done` ou `check` |
+| `dropped` | decidi não fazer / parei de tocar | qualquer outra |
+| `failed` | tentei e não deu | nunca: se escolhe à mão |
 
-O tipo de arquivamento já vem **pré-selecionado** a partir do callout
-(exposto como `suggested_archive` no `list --json`: `done`/`check` → `done`;
-o resto → `dropped`). `failed` não tem
-default desde que as fases encolheram — nenhuma delas significa
-"falhou" — e se escolhe à mão. `dropped` é a única
-decisão que o status não carrega. Não há um quarto balde genérico ("misc") de
-propósito: ele viraria o destino de tudo que se arquiva com pressa, sem
-distinguir nada — e criar um diretório depois é trivial, esvaziar um cheio não.
+O `list --json` traz a sugestão em `suggested_archive`, e a TUI abre a escolha
+do tipo com ela **pré-selecionada**.
 
 - **Arquivar** (`a` na TUI · `freitask archive <id> <tipo>`): move o arquivo,
   reescreve o wikilink da linha 2 para o novo caminho, registra no rodapé (ver
-  abaixo) e migra as referências do vault.
+  abaixo) e migra as referências do vault. Com `done`, grava também o callout
+  `done`; `dropped` e `failed` não mudam a fase.
 - **Desarquivar** (`a` numa arquivada · `freitask unarchive <id>`): o caminho
-  inverso. A tarefa reaparece no `CURRENT.md` na regen seguinte.
+  inverso. Uma task `done` volta como `check` (Pronta), e a tarefa reaparece no
+  `CURRENT.md`.
 
 #### Rodapé `## Histórico`
 
