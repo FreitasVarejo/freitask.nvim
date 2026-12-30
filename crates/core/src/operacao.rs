@@ -23,6 +23,8 @@ pub trait Visao {
     fn arquivo_existe(&self, rel: &str) -> bool;
     /// Uma pasta existe em `rel`.
     fn dir_existe(&self, rel: &str) -> bool;
+    /// Os projetos ativos (os encerrados não), por nome de pasta.
+    fn projetos(&self) -> Vec<String>;
 }
 
 /// Por que uma operação não acontece. `Uso` é saída 2 (o pedido está errado);
@@ -60,7 +62,18 @@ fn checa_nao_encerrado(visao: &dyn Visao, project: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `freitask new`: valida, recusa id ocupado (inclusive arquivado) e devolve
+/// O título e a descrição de um `new`, antes de qualquer outra coisa: quebra de
+/// linha e título vazio são uso inválido (saída 2), com o critério do `set`, e
+/// o `new` não deve ter criado nem a raiz do vault quando recusa. Não aparam:
+/// o `new` grava os dois como vieram.
+pub fn validar_texto_novo(title: &str, desc: &str) -> Result<(), Recusa> {
+    task::check_titulo(title).map_err(Recusa::Uso)?;
+    task::check_desc(desc).map_err(Recusa::Uso)?;
+    Ok(())
+}
+
+/// `freitask new`: valida, recusa id ocupado em qualquer projeto (inclusive
+/// arquivado; o próprio projeto é olhado primeiro) e devolve
 /// o caminho da task nova e o plano (a pasta do projeto, se falta, e o
 /// arquivo). O projeto é usado como veio para o caminho, como hoje; só a
 /// validação o apara.
@@ -77,14 +90,17 @@ pub fn nova_task(
     task::validate_new(project, id)?;
     checa_nao_encerrado(visao, project)?;
     let ativa = path::task_rel(project, id, None);
-    let ocupados = std::iter::once(ativa.clone()).chain(
-        config::ARCHIVED_TYPES
-            .iter()
-            .map(|t| path::task_rel(project, id, Some(t))),
-    );
-    for rel in ocupados {
-        if visao.arquivo_existe(&rel) {
-            return Err(format!("já existe uma task com esse id: {raiz}/{rel}"));
+    // O id é também o nome da branch: vale o vault inteiro, não só o projeto.
+    for p in std::iter::once(project.to_string()).chain(visao.projetos()) {
+        let ocupados = std::iter::once(path::task_rel(&p, id, None)).chain(
+            config::ARCHIVED_TYPES
+                .iter()
+                .map(|t| path::task_rel(&p, id, Some(t))),
+        );
+        for rel in ocupados {
+            if visao.arquivo_existe(&rel) {
+                return Err(format!("já existe uma task com esse id: {raiz}/{rel}"));
+            }
         }
     }
     let mut plano = Plano::new();
@@ -147,6 +163,7 @@ pub struct PedidoSet {
     /// porque depende do índice do vault.
     pub bloqueada_por: Option<String>,
     pub prazo: Option<String>,
+    pub prioridade: Option<String>,
 }
 
 impl PedidoSet {
@@ -157,6 +174,7 @@ impl PedidoSet {
             && self.volta_em.is_none()
             && self.bloqueada_por.is_none()
             && self.prazo.is_none()
+            && self.prioridade.is_none()
     }
 
     fn mexe_no_bloco(&self) -> bool {
@@ -178,6 +196,8 @@ pub struct SetValidado {
     bloqueada_por: Option<Vec<String>>,
     /// Idem para o `prazo`.
     prazo: Option<Option<String>>,
+    /// `Some(None)` é `normal` (tira a linha).
+    prioridade: Option<Option<&'static str>>,
     bloco: bool,
 }
 
@@ -191,8 +211,8 @@ impl SetValidado {
 }
 
 /// Valida o pedido de `set` inteiro antes de qualquer escrita, na ordem de
-/// hoje: fase, título, `volta-em`, `prazo`. `archived` é o tipo de arquivamento da task
-/// (do caminho).
+/// hoje: fase, título, descrição, `volta-em`, `prazo`, `prioridade`.
+/// `archived` é o tipo de arquivamento da task (do caminho).
 pub fn validar_set(
     vocab: &Vocab,
     pedido: &PedidoSet,
@@ -209,22 +229,23 @@ pub fn validar_set(
         None => None,
     };
     let title = match &pedido.title {
-        Some(t) => {
-            let t = trim(t);
-            if t.is_empty() {
-                return Err(Recusa::Uso("o título não pode ficar vazio".into()));
-            }
-            Some(t.to_string())
-        }
+        Some(t) => Some(task::check_titulo(t).map_err(Recusa::Uso)?.to_string()),
         None => None,
     };
-    let desc = pedido.desc.as_deref().map(|d| trim(d).to_string());
+    let desc = match &pedido.desc {
+        Some(d) => Some(task::check_desc(d).map_err(Recusa::Uso)?.to_string()),
+        None => None,
+    };
     let volta_em = match &pedido.volta_em {
         Some(v) => Some(task::check_volta_em(v).map_err(Recusa::Uso)?),
         None => None,
     };
     let prazo = match &pedido.prazo {
         Some(p) => Some(task::check_prazo(p).map_err(Recusa::Uso)?),
+        None => None,
+    };
+    let prioridade = match &pedido.prioridade {
+        Some(p) => Some(task::check_prioridade(p).map_err(Recusa::Uso)?),
         None => None,
     };
     Ok(SetValidado {
@@ -234,6 +255,7 @@ pub fn validar_set(
         volta_em,
         bloqueada_por: None,
         prazo,
+        prioridade,
         bloco: pedido.mexe_no_bloco(),
     })
 }
@@ -242,7 +264,7 @@ pub fn validar_set(
 /// podem ser os mesmos: aí nada se grava). O id é o do CAMINHO: `set` nunca
 /// renomeia, e um link de linha 2 dessincronizado sai consertado. O bloco só é
 /// reserializado quando fase, título ou descrição foram pedidos; `--volta-em`,
-/// `--prazo` e `--bloqueada-por` mexem só no frontmatter.
+/// `--prazo`, `--bloqueada-por` e `--prioridade` mexem só no frontmatter.
 pub fn editar_set(
     vocab: &Vocab,
     t: &TaskRef,
@@ -284,6 +306,9 @@ pub fn editar_set(
     }
     if let Some(prazo) = &v.prazo {
         meta::write_prazo(&mut lines, prazo.as_deref());
+    }
+    if let Some(prioridade) = v.prioridade {
+        meta::write_prioridade(&mut lines, prioridade);
     }
     Ok(doc.com_linhas(lines).to_bytes())
 }
@@ -328,6 +353,13 @@ mod tests {
         }
         fn dir_existe(&self, rel: &str) -> bool {
             self.dirs.contains(rel)
+        }
+        fn projetos(&self) -> Vec<String> {
+            self.dirs
+                .iter()
+                .filter_map(|d| d.strip_prefix("projects/")?.strip_suffix("/tasks"))
+                .map(Into::into)
+                .collect()
         }
     }
 
@@ -396,8 +428,51 @@ mod tests {
                 format!("já existe uma task com esse id: {RAIZ}/{ocupado}")
             );
         }
-        let d = Disco::com(&["projects/q/tasks/x.md"], &["projects/p/tasks"]);
-        assert!(nova_task(&Vocab::default(), &d, RAIZ, "p", "x", "X", "").is_ok());
+    }
+
+    #[test]
+    fn nova_task_recusa_id_de_outro_projeto_ativo_ou_arquivado() {
+        for ocupado in [
+            "projects/q/tasks/x.md",
+            "projects/q/tasks/archived/done/x.md",
+        ] {
+            let d = Disco::com(&[ocupado], &["projects/p/tasks", "projects/q/tasks"]);
+            assert_eq!(
+                nova_task(&Vocab::default(), &d, RAIZ, "p", "x", "X", "").unwrap_err(),
+                format!("já existe uma task com esse id: {RAIZ}/{ocupado}")
+            );
+        }
+        // Com o id nos dois, o caminho citado é o do próprio projeto.
+        let d = Disco::com(
+            &["projects/a/tasks/x.md", "projects/p/tasks/x.md"],
+            &["projects/a/tasks", "projects/p/tasks"],
+        );
+        assert_eq!(
+            nova_task(&Vocab::default(), &d, RAIZ, "p", "x", "X", "").unwrap_err(),
+            format!("já existe uma task com esse id: {RAIZ}/projects/p/tasks/x.md")
+        );
+    }
+
+    #[test]
+    fn set_prioridade_grava_tira_e_recusa() {
+        let p = |v: &str| PedidoSet {
+            prioridade: Some(v.into()),
+            ..PedidoSet::default()
+        };
+        assert!(!p("alta").vazio());
+        let rel = "projects/p/tasks/x.md";
+        let bloco = "> [!todo] **X**\n> [[x]]\n";
+        let alta = set(bloco, rel, p("alta")).unwrap();
+        assert_eq!(alta, format!("---\nprioridade: alta\n---\n\n{bloco}"));
+        assert_eq!(set(&alta, rel, p("normal")).unwrap(), bloco);
+        for ruim in ["", "Alta", " alta", "baixa"] {
+            assert_eq!(
+                set(bloco, rel, p(ruim)).unwrap_err(),
+                Recusa::Uso(format!(
+                    "prioridade desconhecida: \"{ruim}\" (use alta ou normal)"
+                ))
+            );
+        }
     }
 
     #[test]
@@ -494,6 +569,48 @@ mod tests {
         assert_eq!(e.codigo(), 2);
         assert!(e.mensagem().contains("amanha"));
         assert!(validar_set(&vo, &p(Some("todo"), None, Some("")), None).is_ok());
+    }
+
+    #[test]
+    fn validar_set_recusa_quebra_de_linha_no_titulo_e_na_descricao_com_uso() {
+        let vo = Vocab::default();
+        let p = |t: Option<&str>, d: Option<&str>| PedidoSet {
+            status: Some("todo".into()),
+            title: t.map(Into::into),
+            desc: d.map(Into::into),
+            ..Default::default()
+        };
+        for q in ["a\nb", "a\rb", "fim\n"] {
+            assert_eq!(
+                validar_set(&vo, &p(Some(q), None), None).unwrap_err(),
+                Recusa::Uso("o título não pode ter quebra de linha".into())
+            );
+            assert_eq!(
+                validar_set(&vo, &p(None, Some(q)), None).unwrap_err(),
+                Recusa::Uso("a descrição não pode ter quebra de linha".into())
+            );
+        }
+        // Título e descrição bons passam, e a descrição vazia segue limpando.
+        assert!(validar_set(&vo, &p(Some("Xis"), Some("")), None).is_ok());
+    }
+
+    #[test]
+    fn validar_texto_novo_recusa_quebra_de_linha_e_titulo_vazio_com_uso() {
+        assert_eq!(validar_texto_novo("Xis", ""), Ok(()));
+        assert_eq!(validar_texto_novo(" Xis ", " estado "), Ok(()));
+        for (t, d, msg) in [
+            ("", "", "o título não pode ficar vazio"),
+            ("   ", "", "o título não pode ficar vazio"),
+            (" \t ", "", "o título não pode ficar vazio"),
+            ("a\nb", "", "o título não pode ter quebra de linha"),
+            ("a\r\nb", "", "o título não pode ter quebra de linha"),
+            ("Xis", "a\nb", "a descrição não pode ter quebra de linha"),
+            ("Xis", "a\rb", "a descrição não pode ter quebra de linha"),
+        ] {
+            let e = validar_texto_novo(t, d).unwrap_err();
+            assert_eq!(e, Recusa::Uso(msg.into()), "{t:?} {d:?}");
+            assert_eq!(e.codigo(), 2);
+        }
     }
 
     #[test]

@@ -389,18 +389,18 @@ fn new_recusa_id_ocupado_por_task_arquivada_em_dropped() {
 }
 
 #[test]
-fn new_aceita_id_que_existe_em_outro_projeto() {
+fn new_recusa_id_que_existe_em_outro_projeto() {
     let home = home_base();
+    let antes = fotografa(home.path());
     let saida = roda(home.path(), &["new", "beta", "x", "Outro xis"]);
-    ok(&saida);
-    assert_eq!(
-        saida.stdout,
-        format!("{}\n", abs(home.path(), "projects/beta/tasks/x.md"))
+    recusa(
+        &saida,
+        1,
+        &format!("já existe uma task com esse id: {}", abs(home.path(), X)),
     );
-    assert_eq!(
-        le(home.path(), "projects/beta/tasks/x.md"),
-        "> [!todo] Outro xis\n> [[projects/beta/tasks/x|x]]\n\n"
-    );
+    nada_mudou(&antes, &fotografa(home.path()));
+    assert!(!existe(home.path(), "projects/beta/tasks/x.md"));
+    assert!(!existe(home.path(), CURRENT));
     assert_eq!(le(home.path(), X), X_MD);
 }
 

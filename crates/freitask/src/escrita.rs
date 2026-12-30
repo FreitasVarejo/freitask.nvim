@@ -93,8 +93,11 @@ pub fn new(
     let mut c = Corrida::default();
     let _trava = c.travar(cx)?;
     let vault = cx.vault;
-    // Como hoje: a raiz nasce antes de validar o pedido, e o vocabulário é
-    // lido depois dela.
+    // Título e descrição primeiro: recusa de uso (saída 2) não cria nada, nem a
+    // raiz do vault.
+    operacao::validar_texto_novo(titulo, desc).map_err(|r| c.falha(r.mensagem(), r.codigo()))?;
+    // Como hoje: a raiz nasce antes de validar o resto do pedido, e o
+    // vocabulário é lido depois dela.
     vault.garantir_raiz().map_err(|e| c.erro_escrita(&e))?;
     let vocab = c.vocab(vault);
     let (rel, plano) = operacao::nova_task(&vocab, vault, &raiz(vault), projeto, id, titulo, desc)

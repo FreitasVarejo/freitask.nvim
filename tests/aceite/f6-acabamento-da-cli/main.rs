@@ -16,8 +16,9 @@
 //!   bytes de stdout: o `USAGE` do `cli.lua` mais o `\n` do `say()`. O mesmo
 //!   texto sai em `freitask` sem argumentos (saída 2), `--help` e `-h` no
 //!   topo (saída 0), e depois de `freitask: comando desconhecido: <x>\n\n` em
-//!   stderr (saída 2). A decisão 15 manda o usage ficar byte a byte o de hoje,
-//!   sem `show`, `version` nem `help --json`;
+//!   stderr (saída 2). Sobre ele, a reavaliação da decisão 15 (dono, 26/12)
+//!   acrescentou as flags novas do `set` e os parágrafos de `show` e
+//!   `version`; o resto segue o do oráculo;
 //! - a mensagem `já existe uma task com esse id: …`, a de reservado e
 //!   `falta o título`: as do oráculo, já fixadas na fatia 3;
 //! - o formato de `new --json` e de `help --json`: spec §2.2.
@@ -30,9 +31,9 @@
 //!   trecho: `archive`, `unarchive` e `rename` imprimem os três; `encerrar` e
 //!   `reabrir`, os dois; `tui`, o parágrafo que começa no `freitask` sem
 //!   argumentos. O texto é o de hoje mesmo onde envelheceu ("tratado pelo
-//!   shim", o `new` sem `[--json]`, o `set` sem `--prazo`): é o usage que a
-//!   decisão 15 congela;
-//! - `show`, `version` e `help` não estão no usage de hoje. Do trecho deles só
+//!   shim", o `new` sem `[--json]`): a reavaliação da decisão 15 só mexeu no
+//!   `set`, no `show` e no `version`;
+//! - `show`, `version` e `help` não estavam no usage do oráculo. Do trecho deles só
 //!   se fixa a primeira linha, a assinatura da §2.1 com o recuo de dois
 //!   espaços do usage (`  freitask show <id|caminho> [--json]`, `  freitask
 //!   version [--json]`, `  freitask help [--json]`), e o formato do resto: ao
@@ -61,8 +62,8 @@
 //!   `kebab`, `version`, `help`); o de `doctor` (escreve só com `--fix`),
 //!   `tui` e `current` não se fixa. As flags vão sem `--` e se comparam como
 //!   conjunto (a ordem não é contrato). `value_flags`: as seis do `set` da
-//!   §2.2, `desc` no `new`, e nenhuma nos outros. `bool_flags`: as do usage e
-//!   da §2.1 (`json`, `archived`, `fix`, `quiet`, e `json` no `new`, `show`,
+//!   §2.2 mais `prioridade`, `desc` no `new`, e nenhuma nos outros.
+//!   `bool_flags`: as do usage e da §2.1 (`json`, `archived`, `fix`, `quiet`, e `json` no `new`, `show`,
 //!   `version` e `help`); `help` pode ou não constar, porque a §2.1 dá
 //!   `--help` a todo subcomando e a spec não diz se ele entra na lista.
 //!   `positionals`: o número é o do usage; o primeiro de quem recebe
@@ -92,7 +93,7 @@
 //!   15, 16 e 31 do log citam o `usage::EXTRAS`, a checagem de `--help` no
 //!   `kebab` e a gramática do `help --json`). São contrato da fatia 6 (§5) e
 //!   ficam congelados aqui; nenhum aceite anterior os fixava byte a byte;
-//! - o usage byte a byte (`help_imprime_o_usage_de_hoje_byte_a_byte`,
+//! - o usage byte a byte (`help_imprime_o_usage_byte_a_byte`,
 //!   `help_e_h_sem_subcomando_*`, `sem_argumentos_*`, `comando_desconhecido_*`):
 //!   a fatia 2 portou o texto; o aceite dela só conferia a primeira linha e
 //!   o começo da mensagem;
@@ -111,11 +112,12 @@ use serde_json::{Value, json};
 use util::*;
 
 // ===========================================================================
-// O usage de hoje, byte a byte (medido no oráculo: `freitask help`)
+// O usage, byte a byte (medido no oráculo, mais o `set`, `show` e `version`)
 // ===========================================================================
 //
 // Cada `TRECHO_*` é um parágrafo do usage do oráculo (`USAGE` em
-// `lua/freitask/cli.lua`), recortado entre as linhas em branco, com o `\n` de
+// `lua/freitask/cli.lua`; `TRECHO_SHOW`, `TRECHO_VERSION` e as flags novas do
+// `TRECHO_SET` vêm da reavaliação da decisão 15), recortado entre as linhas em branco, com o `\n` de
 // cada linha e sem a linha em branco que o separa do seguinte. `usage()` os
 // junta de volta na ordem do oráculo; `freitask help` imprime `usage()` e mais
 // um `\n` (o `say()` do Lua soma um `\n` ao texto, que já termina em `\n`).
@@ -195,7 +197,8 @@ const TRECHO_REBUILD: &str = concat!(
 
 const TRECHO_SET: &str = concat!(
     "  freitask set <id|caminho> [--status <fase>] [--title \"<título>\"] [--desc \"<estado>\"]\n",
-    "                            [--volta-em AAAA-MM-DD]\n",
+    "                            [--volta-em AAAA-MM-DD] [--prazo AAAA-MM-DD]\n",
+    "                            [--bloqueada-por \"<id,id>\"] [--prioridade <alta|normal>]\n",
     "      Troca a fase (o tipo do callout), o título e/ou a descrição em itálico,\n",
     "      reserializando o bloco pelo mesmo código de sempre. `--desc \"\"` apaga a\n",
     "      descrição. Recusa `done` (quem grava `done` é `archive <id> done`).\n",
@@ -203,6 +206,20 @@ const TRECHO_SET: &str = concat!(
     "      a aparecer (grava `volta-em:` no frontmatter; a fase não muda); `\"\"`\n",
     "      limpa. Recusa o que não é uma data AAAA-MM-DD de um dia que existe, e não\n",
     "      escreve nada, mesmo que outra flag fosse válida.\n",
+    "      `--prazo` grava a data informativa `prazo:`, com a mesma validação; `\"\"`\n",
+    "      limpa. `--bloqueada-por` substitui a lista de ids que a task espera; `\"\"`\n",
+    "      limpa. Recusa id que não existe ou é ambíguo, a própria task e ciclo.\n",
+    "      `--prioridade alta` grava `prioridade: alta` no frontmatter e `normal`\n",
+    "      tira a linha; recusa outro valor.\n",
+);
+
+const TRECHO_SHOW: &str = concat!(
+    "  freitask show <id|caminho> [--json]\n",
+    "      Mostra o bloco da task e, embaixo, `bloqueada por: a, b` e `bloqueia: N\n",
+    "      (x, y)` quando houver dependências, e `prazo: AAAA-MM-DD (em N dias)` ou\n",
+    "      `(vencido há N dias)` quando houver prazo. Com ciclo de dependências,\n",
+    "      imprime `CICLO: a → b → a` em stderr e sai 1. `--json` devolve um objeto\n",
+    "      com os campos de uma linha do `list --json` mais `ciclo` (array ou null).\n",
 );
 
 const TRECHO_DELETE: &str = concat!(
@@ -249,13 +266,18 @@ const TRECHO_STATUSES: &str = concat!(
     "      padrão); o 0 é o sentinela \"Sem status\".\n",
 );
 
+const TRECHO_VERSION: &str = concat!(
+    "  freitask version [--json]\n",
+    "      Imprime `freitask <versão>`; com --json, `{\"freitask\": \"<versão>\", \"json\": 1}`.\n",
+);
+
 const RODAPE: &str = concat!(
     "NUNCA mova nem renomeie um arquivo de task com `mv`: as referências do vault\n",
     "ficam penduradas e o histórico não é escrito. E prefira `new` a escrever o\n",
     "markdown na mão: o bloco é serializado pelo mesmo código de todo o resto.\n",
 );
 
-/// O texto inteiro do usage de hoje (sem o `\n` que o `say()` acrescenta).
+/// O texto inteiro do usage (sem o `\n` que o `say()` acrescenta).
 fn usage() -> String {
     [
         CABECALHO,
@@ -268,12 +290,14 @@ fn usage() -> String {
         TRECHO_NEW,
         TRECHO_REBUILD,
         TRECHO_SET,
+        TRECHO_SHOW,
         TRECHO_DELETE,
         TRECHO_NEW_PROJECT,
         TRECHO_KEBAB,
         TRECHO_LIST,
         TRECHO_PROJECTS,
         TRECHO_STATUSES,
+        TRECHO_VERSION,
         RODAPE,
     ]
     .join("\n")
@@ -286,8 +310,8 @@ fn stdout_do_help() -> String {
 }
 
 /// O trecho do usage que `freitask <sub> --help` imprime, para os
-/// subcomandos que o usage de hoje documenta. `show`, `version` e `help` não
-/// estão no usage de hoje (decisão 15 do log) e ficam em `assinatura_extra`.
+/// subcomandos que o usage do oráculo documenta. `show`, `version` e `help`
+/// não estavam nele e ficam em `assinatura_extra`.
 fn trecho_de(sub: &str) -> &'static str {
     match sub {
         "tui" => TRECHO_TUI,
@@ -309,8 +333,8 @@ fn trecho_de(sub: &str) -> &'static str {
     }
 }
 
-/// A primeira linha do trecho dos três subcomandos que não estão no usage de
-/// hoje: a linha da spec (§2.1) com o recuo de dois espaços do usage.
+/// A primeira linha do trecho dos três subcomandos que não estavam no usage do
+/// oráculo: a linha da spec (§2.1) com o recuo de dois espaços do usage.
 fn assinatura_extra(sub: &str) -> &'static str {
     match sub {
         "show" => "  freitask show <id|caminho> [--json]\n",
@@ -509,14 +533,14 @@ fn confere_trecho_extra(sub: &str) {
 // ===========================================================================
 
 #[test]
-fn help_imprime_o_usage_de_hoje_byte_a_byte() {
+fn help_imprime_o_usage_byte_a_byte() {
     let home = home_base();
     let saida = roda(home.path(), &["help"]);
     ajuda(&saida, &stdout_do_help(), &["help"]);
 }
 
 #[test]
-fn help_e_h_sem_subcomando_imprimem_o_usage_de_hoje_e_saem_0() {
+fn help_e_h_sem_subcomando_imprimem_o_usage_e_saem_0() {
     // Hoje `freitask --help` e `freitask -h` caem no mesmo ramo do `help`.
     let home = home_base();
     for flag in ["--help", "-h"] {
@@ -945,7 +969,7 @@ fn help_json_marca_quem_escreve_e_quem_so_le() {
 }
 
 #[test]
-fn help_json_set_tem_ref_e_as_seis_flags_de_valor() {
+fn help_json_set_tem_ref_e_as_sete_flags_de_valor() {
     let g = gramatica();
     let set = &g["subcommands"]["set"];
     assert_eq!(set["positionals"], json!(["ref"]));
@@ -957,7 +981,8 @@ fn help_json_set_tem_ref_e_as_seis_flags_de_valor() {
             "desc",
             "volta-em",
             "prazo",
-            "bloqueada-por"
+            "bloqueada-por",
+            "prioridade"
         ])
     );
 }
@@ -974,6 +999,7 @@ fn help_json_so_set_e_new_tem_flag_de_valor() {
                 "volta-em",
                 "prazo",
                 "bloqueada-por",
+                "prioridade",
             ],
             "new" => &["desc"],
             _ => &[],

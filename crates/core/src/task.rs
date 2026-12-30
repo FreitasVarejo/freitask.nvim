@@ -4,6 +4,7 @@
 
 use crate::config;
 use crate::date::Date;
+use crate::meta;
 use crate::model::{self, Model};
 use crate::path;
 use crate::status::Vocab;
@@ -18,6 +19,14 @@ pub fn validate_project(project: &str) -> Result<(), String> {
     }
     if p.contains('/') {
         return Err(format!("projeto não pode conter '/': {p}"));
+    }
+    // `freitask new -- --desc id t` criava `projects/--desc/`, uma pasta que
+    // qualquer comando de shell lê como flag. `new-project` já leva o nome pelo
+    // kebab, que tira o hífen do começo.
+    if p.starts_with('-') {
+        return Err(format!(
+            "nome de projeto não pode começar com hífen: \"{p}\""
+        ));
     }
     if config::is_reserved(p) || p == "." || p == ".." {
         return Err(format!("\"{p}\" é um diretório reservado, não um projeto"));
@@ -40,6 +49,40 @@ pub fn validate_new(project: &str, id: &str) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// O título de uma task como se grava: aparado, sem quebra de linha e não
+/// vazio. A quebra é checada ANTES de aparar, porque `trim` também come o `\n` do
+/// fim, e o título mora na linha 1 do callout: uma quebra o parte em duas.
+/// Vale para `new` e `set --title`; erro é uso inválido (CLI sai 2).
+pub fn check_titulo(titulo: &str) -> Result<&str, String> {
+    sem_quebra_titulo(titulo)?;
+    let t = trim(titulo);
+    if t.is_empty() {
+        return Err("o título não pode ficar vazio".into());
+    }
+    Ok(t)
+}
+
+fn sem_quebra_titulo(titulo: &str) -> Result<(), String> {
+    if tem_quebra(titulo) {
+        return Err("o título não pode ter quebra de linha".into());
+    }
+    Ok(())
+}
+
+/// A descrição de uma task como se grava (aparada). Mora na linha 3 do
+/// callout, então a quebra a parte do mesmo jeito que parte o título. Vazia é
+/// válida: `--desc ""` tira a linha.
+pub fn check_desc(desc: &str) -> Result<&str, String> {
+    if tem_quebra(desc) {
+        return Err("a descrição não pode ter quebra de linha".into());
+    }
+    Ok(trim(desc))
+}
+
+fn tem_quebra(texto: &str) -> bool {
+    texto.contains(['\n', '\r'])
 }
 
 /// O número da fase pedida ao `set`. `done` fica de fora (quem grava `done` é
@@ -79,6 +122,18 @@ pub fn check_volta_em(text: &str) -> Result<Option<String>, String> {
 /// Idem para `set --prazo`.
 pub fn check_prazo(text: &str) -> Result<Option<String>, String> {
     check_data("prazo", text)
+}
+
+/// Valida `set --prioridade`: `alta` grava o valor, `normal` tira a linha
+/// (`None`); o resto é erro.
+pub fn check_prioridade(text: &str) -> Result<Option<&'static str>, String> {
+    match text {
+        meta::HIGH => Ok(Some(meta::HIGH)),
+        "normal" => Ok(None),
+        outro => Err(format!(
+            "prioridade desconhecida: \"{outro}\" (use alta ou normal)"
+        )),
+    }
 }
 
 fn check_data(_campo: &str, text: &str) -> Result<Option<String>, String> {
@@ -163,6 +218,56 @@ mod tests {
                 validate_new(r, "x").unwrap_err(),
                 err,
                 "uma noção de reservado só"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_project_recusa_nome_que_comeca_por_hifen() {
+        for nome in ["--desc", "-x", "-", "--", "  -x  "] {
+            let err = validate_project(nome).unwrap_err();
+            assert_eq!(
+                err,
+                format!(
+                    "nome de projeto não pode começar com hífen: \"{}\"",
+                    nome.trim()
+                )
+            );
+            assert_eq!(validate_new(nome, "x").unwrap_err(), err);
+        }
+        // Hífen no meio ou no fim é nome comum.
+        assert!(validate_project("meu-projeto").is_ok());
+        assert!(validate_project("x-").is_ok());
+    }
+
+    #[test]
+    fn check_titulo_apara_e_recusa_quebra_e_vazio() {
+        assert_eq!(check_titulo("  Xis  "), Ok("Xis"));
+        for t in ["a\nb", "a\rb", "a\r\nb", "fim\n", "\n", " \r "] {
+            assert_eq!(
+                check_titulo(t),
+                Err("o título não pode ter quebra de linha".into()),
+                "{t:?}"
+            );
+        }
+        for t in ["", "   ", "\t", " \t "] {
+            assert_eq!(
+                check_titulo(t),
+                Err("o título não pode ficar vazio".into()),
+                "{t:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn check_desc_apara_aceita_vazia_e_recusa_quebra() {
+        assert_eq!(check_desc("  estado  "), Ok("estado"));
+        assert_eq!(check_desc(""), Ok(""));
+        for d in ["a\nb", "a\rb", "a\r\nb", "fim\n"] {
+            assert_eq!(
+                check_desc(d),
+                Err("a descrição não pode ter quebra de linha".into()),
+                "{d:?}"
             );
         }
     }

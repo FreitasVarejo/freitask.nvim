@@ -10,7 +10,7 @@ use freitask_core::date::Date;
 use freitask_core::doctor::{self, Achado, Diagnostico};
 use freitask_vault::Vault;
 
-use crate::cli::{falha, rebuild, say, travar, vault, vocab};
+use crate::cli::{falha, rebuild, say, travar, vault_existente, vocab};
 
 /// Um achado em texto: `%-6s %-22s %s\n         %s%s` do `cli.lua`.
 pub fn texto_do_achado(a: &Achado) -> String {
@@ -62,6 +62,11 @@ pub fn json(d: &Diagnostico) -> serde_json::Value {
 }
 
 pub fn doctor(fix: bool, como_json: bool, quieto: bool, hoje: Date) -> ExitCode {
+    // Antes do lock: sem vault não há o que verificar nem reparar.
+    let vault = match vault_existente() {
+        Ok(v) => v,
+        Err(c) => return c,
+    };
     let _trava = if fix {
         match travar() {
             Ok(t) => Some(t),
@@ -69,10 +74,6 @@ pub fn doctor(fix: bool, como_json: bool, quieto: bool, hoje: Date) -> ExitCode 
         }
     } else {
         None
-    };
-    let vault = match vault() {
-        Ok(v) => v,
-        Err(c) => return c,
     };
     if fix && let Err(e) = vault.garantir_raiz() {
         return falha(&e);

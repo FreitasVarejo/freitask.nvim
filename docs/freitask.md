@@ -93,10 +93,10 @@ reserializado inteiro pelo doctor a partir do **caminho** — prioridade não é
 derivável de caminho nenhum e seria regenerada para fora. O celular o edita
 como edita o callout.
 
-**A escrita é manual, de propósito.** Não há subcomando para gravá-la: o
-freitask só cresce por dor medida, e a de gravar à mão ainda não apareceu. O
-que é automático é a vigilância: `prioridade-desconhecida` no `doctor` acusa
-qualquer valor diferente de `alta` (`Alta`, `urgente`), que de outro modo
+**A escrita é `freitask set <id> --prioridade alta|normal`.** `alta` grava
+`prioridade: alta` no frontmatter e `normal` tira a linha. Outro valor, inclusive
+`""` e `Alta`, sai `2` sem gravar nada. À mão também vale, e o `doctor` acusa
+`prioridade-desconhecida` em qualquer valor diferente de `alta`, que de outro modo
 viraria "normal" em silêncio.
 
 **Refino e implementação da mesma task nunca rodam em paralelo.** Task em Em
@@ -564,7 +564,7 @@ O `move` recusa — saída `1`, mensagem em stderr, nada escrito — quando:
 - o projeto está **encerrado**. A mensagem aponta `freitask reabrir`, e não o
   `new-project`, que também recusaria;
 - o projeto é **reservado** (`daily`, `templates`, `_encerrados`), a mesma
-  noção do `new`;
+  noção do `new`, ou tem **nome que começa por hífen**;
 - a task **já está** nesse projeto;
 - o **id já está ocupado** no destino, ativo ou arquivado em qualquer tipo — o
   id é o nome da branch, e duas tasks com ele no mesmo projeto não se distinguem.
@@ -620,7 +620,12 @@ Arquivar, desarquivar, mudar de projeto e renomear o id são o **mesmo evento** 
 wikilinks que o citam), que varre o vault inteiro reescrevendo os wikilinks.
 Cobre `[[alvo]]`, `[[alvo|alias]]`, embeds `![[...]]` e sufixos
 `#heading` / `^bloco`; preserva o alias, exceto quando ele **era** o id antigo
-(aí acompanha o rename).
+(aí acompanha o rename). O corpo da **própria task** entra na varredura como
+qualquer outra nota: um link dela para ela mesma (`[[projects/p/tasks/foo]]`,
+herdado de uma fusão de tasks, por exemplo) é reescrito pela mesma regra, e o
+aviso `N referência(s) atualizada(s) em M arquivo(s)` conta esses links e a
+própria task como um arquivo. A linha 2 do bloco não entra na conta: ela é
+regravada junto com o arquivo.
 
 Encerrar e reabrir são o mesmo evento para a pasta de um projeto, e passam pelo
 plano de `projeto`: a mesma varredura, trocando o prefixo
@@ -665,6 +670,7 @@ freitask current                          # exec nvim ~/ObsidianVault/CURRENT.md
 freitask new         <projeto> <id> "<título>" [--desc "<estado>"] [--json]
 freitask set         <id|caminho> [--status <fase>] [--title "…"] [--desc "…"] [--volta-em AAAA-MM-DD]
                                   [--prazo AAAA-MM-DD] [--bloqueada-por "id,id"]
+                                  [--prioridade alta|normal]
 freitask show        <id|caminho> [--json]
 freitask archive     <id|caminho> done|dropped|failed
 freitask unarchive   <id|caminho>
@@ -696,7 +702,7 @@ saída `2`, com a mensagem do parser em stderr.
 | ------ | --------- |
 | `0` | ok; `doctor` sem achado pendente |
 | `1` | recusa (task não encontrada, projeto encerrado, `done` por `set`, ciclo de dependência…); `doctor` com achado pendente; `show` de uma task em ciclo |
-| `2` | uso inválido (falta argumento, fase que não existe, data inválida, flag desconhecida, `freitask` sem terminal para a TUI) |
+| `2` | uso inválido (falta argumento, fase que não existe, data inválida, prioridade desconhecida, título vazio ou título ou descrição com quebra de linha, flag desconhecida, `freitask` sem terminal para a TUI) |
 | `3` | **conflito de escrita** (o arquivo mudou entre a leitura e a gravação) ou **lock ocupado** por mais de 5 s. Nada foi gravado, e repetir o comando é seguro. |
 
 Os avisos saem em stderr, uma linha cada, com o prefixo `freitask: `;
@@ -748,8 +754,14 @@ scripts e hooks. As regras:
 `list`, `show`, `projects`, `statuses`, `kebab`, `help`, `version` e
 `doctor` sem `--fix` **nunca escrevem nada**: nem `status.json`, nem
 `projects/`, nem o `CURRENT.md`, e não tomam o lock. Num vault vazio, nada é
-criado. O que cria o que falta (`projects/`, `.freitask/status.json`) são os
-comandos que escrevem.
+criado. O que cria o que falta (o vault, `projects/`, `.freitask/status.json`)
+são os comandos que escrevem.
+
+Sem a pasta `$HOME/ObsidianVault`, `list`, `projects`, `show` e `doctor` (com
+qualquer flag, inclusive `--fix`) saem `1` com
+`freitask: vault não encontrado: <HOME>/ObsidianVault`, stdout vazio, e não criam
+nada. Um vault que existe e está vazio não é erro: `list --json` devolve `[]`.
+`statuses`, `kebab`, `help` e `version` não dependem do vault.
 
 ### Como grava
 
@@ -781,10 +793,26 @@ arquivo pela metade e uma edição de outro dispositivo nunca ser perdida:
 
 ### Os comandos
 
+`new` recusa (saída `1`, nada escrito) o id que já é de outra task, no mesmo
+projeto ou em outro, ativa ou arquivada, e a mensagem diz o caminho de quem o
+tem: `já existe uma task com esse id: <caminho>`. Projeto encerrado não entra
+nessa busca. A regra é só do `new`: o `rename` aceita um id que outro projeto usa.
+
+`new` e `set` recusam (saída `2`, nada escrito, nem a pasta do projeto nem o
+`CURRENT.md`) quebra de linha (`\n` ou `\r`) no título (`new <título>`,
+`set --title`) e na descrição (`--desc` dos dois), porque os dois moram em linhas
+do callout e a quebra o parte; e o `new` recusa título vazio ou só de espaço,
+como o `set --title` já recusava (`o título não pode ter quebra de linha`,
+`a descrição não pode ter quebra de linha`, `o título não pode ficar vazio`).
+Nome de projeto que começa por hífen (`new -- --desc <id> <título>`) é recusado
+com saída `1` e nada criado, em todo comando que valida o nome do projeto (`new`,
+`move`, `rename`, `encerrar`, `reabrir`): `nome de projeto não pode começar com hífen:
+"--desc"`. `new-project` não muda: leva o nome pelo `kebab`, que tira o hífen.
 `set` recusa `--status done`: `done` é o que `archive <id> done` grava junto
 com o move. `set --volta-em` e `set --prazo` recusam (saída `2`) o que não é uma
 data `AAAA-MM-DD` de um dia que existe, sem escrever nada do comando, e `""`
-limpa o campo; `set --bloqueada-por` recusa o que "Dependências" lista (saída
+limpa o campo; `set --prioridade` recusa (saída `2`) o que não é `alta` nem
+`normal`; `set --bloqueada-por` recusa o que "Dependências" lista (saída
 `1`). `delete` não pergunta nada — quem confirma é quem chama — e deixa
 as referências penduradas de propósito, para o `doctor` apontar.
 
@@ -903,13 +931,13 @@ sincronização (quem sincroniza é o Syncthing) nem histórico compartilhado.
 
 Não há API em processo para quem está de fora: a interface do freitask é a CLI.
 `freitask help --json` diz quais subcomandos escrevem e que flags cada um leva;
-o texto do `freitask help` ainda é o de antes da reescrita e não lista `show`,
-`version`, `--prazo` nem `--bloqueada-por`, que estão nesta página.
+`freitask help` é o mesmo em texto, para ler.
 
 1. **Criar tarefa**: `freitask new <projeto> <id> "<título>" [--desc "<estado>"]`
    (`--json` devolve `{id, path, project}`). É o caminho único onde há shell —
-   ele valida (id kebab-case, projeto não reservado, id livre inclusive em
-   `archived/`; projeto novo é criado, menos o encerrado, que se reabre),
+   ele valida (id kebab-case, projeto não reservado, id livre em todos os
+   projetos, inclusive em `archived/`, título não vazio, título e descrição sem quebra de linha; projeto
+   novo é criado, menos o encerrado, que se reabre),
    serializa o bloco pelo mesmo código de todo o resto e **regenera o
    `CURRENT.md`**. Montar o markdown na mão deixa o painel para trás: task criada
    por arquivo não aparecia no board até alguém salvar outra task no Neovim. Na
@@ -973,7 +1001,7 @@ o texto do `freitask help` ainda é o de antes da reescrita e não lista `show`,
     frontmatter (lista numa linha, só ids); o `doctor` acusa o que vier errado
     (`prazo-invalido`, `dependencia-pendurada`, `dependencia-ciclica`). Nenhum
     dos dois muda a ordem do painel nem esconde task: o que passa na frente é
-    `prioridade: alta`.
+    `prioridade: alta` (`freitask set <id> --prioridade alta`, e `normal` tira).
 12. **Saída `3` é "repita".** A CLI saiu com conflito de escrita ou lock
     ocupado: nada foi gravado, e rodar o mesmo comando de novo é seguro. Saída
     `1` é recusa, com o motivo em stderr; não insista com o mesmo

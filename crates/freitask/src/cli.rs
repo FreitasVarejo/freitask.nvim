@@ -101,6 +101,8 @@ enum Cmd {
         prazo: Option<Option<String>>,
         #[arg(long = "bloqueada-por", num_args = 0..=1)]
         bloqueada_por: Option<Option<String>>,
+        #[arg(long, num_args = 0..=1)]
+        prioridade: Option<Option<String>>,
     },
     Show {
         #[arg(name = "ref")]
@@ -179,6 +181,17 @@ pub fn die(msg: &str, code: u8) -> ExitCode {
 /// O vault do HOME.
 pub fn vault() -> Result<Vault, ExitCode> {
     Vault::do_home().map_err(|e| die(&e, 2))
+}
+
+/// O vault de uma leitura (`list`, `projects`, `show`, `doctor`): sem a pasta
+/// é erro, para não passar por um vault vazio. Não cria nada.
+pub fn vault_existente() -> Result<Vault, ExitCode> {
+    let v = vault()?;
+    if !v.raiz().is_dir() {
+        let msg = format!("vault não encontrado: {}", v.raiz().display());
+        return Err(die(&msg, 1));
+    }
+    Ok(v)
 }
 
 /// O vocabulário, com o aviso de `status.json` quebrado em stderr.
@@ -420,7 +433,7 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
             ExitCode::SUCCESS
         }
         Cmd::List { json, archived } => {
-            let vault = match vault() {
+            let vault = match vault_existente() {
                 Ok(v) => v,
                 Err(c) => return c,
             };
@@ -448,7 +461,7 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
             let Some(referencia) = referencia else {
                 return die("falta o id ou caminho da task", 2);
             };
-            let vault = match vault() {
+            let vault = match vault_existente() {
                 Ok(v) => v,
                 Err(c) => return c,
             };
@@ -508,7 +521,7 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
             ExitCode::SUCCESS
         }
         Cmd::Projects { json } => {
-            let vault = match vault() {
+            let vault = match vault_existente() {
                 Ok(v) => v,
                 Err(c) => return c,
             };
@@ -577,6 +590,7 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
             volta_em,
             prazo,
             bloqueada_por,
+            prioridade,
         } => {
             let mut pedido = PedidoSet::default();
             for (flag, alvo, valor_cru) in [
@@ -586,6 +600,7 @@ fn despachar(cmd: Cmd, hoje: Date) -> ExitCode {
                 ("volta-em", &mut pedido.volta_em, volta_em),
                 ("prazo", &mut pedido.prazo, prazo),
                 ("bloqueada-por", &mut pedido.bloqueada_por, bloqueada_por),
+                ("prioridade", &mut pedido.prioridade, prioridade),
             ] {
                 match valor(flag, valor_cru) {
                     Ok(v) => *alvo = v,
@@ -788,7 +803,8 @@ mod tests {
                 "desc",
                 "volta-em",
                 "prazo",
-                "bloqueada-por"
+                "bloqueada-por",
+                "prioridade"
             ]
         );
         let list = &g["subcommands"]["list"];

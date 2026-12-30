@@ -60,6 +60,14 @@ name = "f13-selecao-multipla"
 path = "f13-selecao-multipla/main.rs"
 
 [[test]]
+name = "f14-ajustes-pequenos"
+path = "f14-ajustes-pequenos/main.rs"
+
+[[test]]
+name = "f15-ajustes-pequenos-itens-4-a-7"
+path = "f15-ajustes-pequenos-itens-4-a-7/main.rs"
+
+[[test]]
 name = "f2-leitura"
 path = "f2-leitura/main.rs"
 

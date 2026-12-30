@@ -1,8 +1,8 @@
-//! O texto de uso, byte a byte o de `lua/freitask/cli.lua` da tag `oraculo-lua` (spec §2.1): é o
-//! que `freitask help` imprime e o que o diferencial compara. `show`,
-//! `version` e `help --json` não entram nele de propósito: acrescentar linhas
-//! quebraria a paridade do `help`; eles estão em `docs/freitask.md`, em
-//! `freitask <sub> --help` e na gramática de `help --json`.
+//! O texto de uso: é o que `freitask help` imprime. Nasceu byte a byte o do
+//! `lua/freitask/cli.lua` da tag `oraculo-lua` (spec §2.1) e deixou de ser
+//! quando ganhou `show`, `version` e as flags novas do `set` (decisões 82 e 83
+//! em `docs/decisoes-da-reescrita.md`). `help --json` segue fora dele; está em
+//! `docs/freitask.md`, em `freitask help --help` e na própria gramática.
 
 pub const USAGE: &str = "freitask — gestão de tasks do vault do Obsidian
 
@@ -62,7 +62,8 @@ pub const USAGE: &str = "freitask — gestão de tasks do vault do Obsidian
       um agente sem shell (o claude.ai pelo MCP) criou o arquivo na mão.
 
   freitask set <id|caminho> [--status <fase>] [--title \"<título>\"] [--desc \"<estado>\"]
-                            [--volta-em AAAA-MM-DD]
+                            [--volta-em AAAA-MM-DD] [--prazo AAAA-MM-DD]
+                            [--bloqueada-por \"<id,id>\"] [--prioridade <alta|normal>]
       Troca a fase (o tipo do callout), o título e/ou a descrição em itálico,
       reserializando o bloco pelo mesmo código de sempre. `--desc \"\"` apaga a
       descrição. Recusa `done` (quem grava `done` é `archive <id> done`).
@@ -70,6 +71,18 @@ pub const USAGE: &str = "freitask — gestão de tasks do vault do Obsidian
       a aparecer (grava `volta-em:` no frontmatter; a fase não muda); `\"\"`
       limpa. Recusa o que não é uma data AAAA-MM-DD de um dia que existe, e não
       escreve nada, mesmo que outra flag fosse válida.
+      `--prazo` grava a data informativa `prazo:`, com a mesma validação; `\"\"`
+      limpa. `--bloqueada-por` substitui a lista de ids que a task espera; `\"\"`
+      limpa. Recusa id que não existe ou é ambíguo, a própria task e ciclo.
+      `--prioridade alta` grava `prioridade: alta` no frontmatter e `normal`
+      tira a linha; recusa outro valor.
+
+  freitask show <id|caminho> [--json]
+      Mostra o bloco da task e, embaixo, `bloqueada por: a, b` e `bloqueia: N
+      (x, y)` quando houver dependências, e `prazo: AAAA-MM-DD (em N dias)` ou
+      `(vencido há N dias)` quando houver prazo. Com ciclo de dependências,
+      imprime `CICLO: a → b → a` em stderr e sai 1. `--json` devolve um objeto
+      com os campos de uma linha do `list --json` mais `ciclo` (array ou null).
 
   freitask delete <id|caminho>
       Apaga a task, sem perguntar — quem confirma é quem chama. Referências a
@@ -103,37 +116,22 @@ pub const USAGE: &str = "freitask — gestão de tasks do vault do Obsidian
       grupo de highlight e hidden (a fase que o painel e a TUI escondem por
       padrão); o 0 é o sentinela \"Sem status\".
 
+  freitask version [--json]
+      Imprime `freitask <versão>`; com --json, `{\"freitask\": \"<versão>\", \"json\": 1}`.
+
 NUNCA mova nem renomeie um arquivo de task com `mv`: as referências do vault
 ficam penduradas e o histórico não é escrito. E prefira `new` a escrever o
 markdown na mão: o bloco é serializado pelo mesmo código de todo o resto.
 ";
 
-/// Texto dos subcomandos que o usage de hoje não lista, para `<sub> --help`.
-const EXTRAS: &[(&str, &str)] = &[
-    (
-        "show",
-        "  freitask show <id|caminho> [--json]
-      Mostra o bloco da task e, embaixo, `bloqueada por: a, b` e `bloqueia: N
-      (x, y)` quando houver dependências, e `prazo: AAAA-MM-DD (em N dias)` ou
-      `(vencido há N dias)` quando houver prazo. Com ciclo de dependências,
-      imprime `CICLO: a → b → a` em stderr e sai 1. `--json` devolve um objeto
-      com os campos de uma linha do `list --json` mais `ciclo` (array ou null).
-",
-    ),
-    (
-        "version",
-        "  freitask version [--json]
-      Imprime `freitask <versão>`; com --json, `{\"freitask\": \"<versão>\", \"json\": 1}`.
-",
-    ),
-    (
-        "help",
-        "  freitask help [--json]
+/// Texto dos subcomandos que o usage não lista, para `<sub> --help`.
+const EXTRAS: &[(&str, &str)] = &[(
+    "help",
+    "  freitask help [--json]
       Este usage. Com --json, a gramática dos subcomandos (quais escrevem,
       posicionais, flags com e sem valor), gerada das definições da CLI.
 ",
-    ),
-];
+)];
 
 /// O trecho do usage de um subcomando: do seu `  freitask <sub>` (e dos
 /// irmãos listados no mesmo bloco) até a linha em branco seguinte.
@@ -184,13 +182,17 @@ mod tests {
 
     #[test]
     fn trecho_dos_extras_e_do_desconhecido() {
-        assert!(trecho("version").contains("freitask version"));
+        assert!(trecho("help").starts_with("  freitask help [--json]\n"));
+        assert!(trecho("show").starts_with("  freitask show <id|caminho> [--json]\n"));
+        assert!(trecho("version").starts_with("  freitask version [--json]\n"));
         assert_eq!(trecho("nada"), USAGE);
     }
 
     #[test]
-    fn usage_termina_com_quebra_de_linha_e_nao_lista_os_comandos_novos() {
+    fn usage_termina_com_quebra_de_linha_e_lista_show_e_version_mas_nao_help() {
         assert!(USAGE.ends_with("todo o resto.\n"));
-        assert!(!USAGE.contains("freitask show"));
+        assert!(USAGE.contains("\n  freitask show <id|caminho> [--json]\n"));
+        assert!(USAGE.contains("\n  freitask version [--json]\n"));
+        assert!(!USAGE.contains("freitask help"));
     }
 }
