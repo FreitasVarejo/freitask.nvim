@@ -1,7 +1,7 @@
 # Por que o caminho diz se a tarefa está arquivada
 
 O freitask considera arquivada toda tarefa cujo arquivo mora em
-`tasks/archived/`. Nenhum campo dentro do arquivo repete essa informação. Esta
+`tasks/archived/`. Nada do que está escrito dentro do arquivo muda isso. Esta
 página explica essa escolha, o preço dela e por que só existem três tipos de
 arquivamento.
 
@@ -10,11 +10,13 @@ arquivamento.
 A alternativa seria um campo no arquivo, como `archived: true`. O freitask já
 funcionou assim e abandonou o campo quando passou a mover o arquivo.
 
-Manter os dois guardaria o mesmo estado em dois lugares. O freitask não escreve
-sozinho no vault: o Obsidian, o celular e agentes de inteligência artificial
-também editam os arquivos. Bastaria um deles mudar o campo sem mover o arquivo
-para os dois discordarem, e o freitask teria de adivinhar qual vale. Com um lugar
-só, não há o que discordar.
+Manter o campo e a pasta criaria duas respostas para a mesma pergunta. O freitask
+não escreve sozinho no vault: o Obsidian, o celular e agentes de inteligência
+artificial também editam os arquivos. Bastaria um deles mudar o campo sem mover o
+arquivo para os dois discordarem, e o freitask teria de adivinhar qual vale. Como
+só o caminho decide, ele não adivinha: `freitask doctor --fix` corrige a partir
+da pasta o link dentro do arquivo e, numa tarefa arquivada como `done`, também a
+fase.
 
 ## O preço: o endereço muda
 

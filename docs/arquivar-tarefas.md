@@ -29,7 +29,8 @@ freitask archive minha-task done
 ## Ver as tarefas arquivadas
 
 - Na interface, tecle `A` para mostrar ou esconder as arquivadas.
-- Na linha de comando, rode `freitask list --archived`.
+- Na linha de comando, rode `freitask list --archived`. A lista traz as ativas e
+  as arquivadas, estas com o tipo entre colchetes.
 
 ## Desarquivar
 
