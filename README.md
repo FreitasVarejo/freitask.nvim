@@ -35,6 +35,10 @@ vez de `mv`/`rm`, porque só ela mantém os invariantes acoplados em sincronia
 
 - [`docs/freitask.md`](docs/freitask.md) — formato das tarefas, fluxo de uso e o
   contrato para agentes de IA.
+- [`docs/arquivar-tarefas.md`](docs/arquivar-tarefas.md) — como arquivar,
+  desarquivar e trocar o tipo.
+- [`docs/por-que-o-caminho-e-o-estado.md`](docs/por-que-o-caminho-e-o-estado.md) —
+  por que a pasta, e não um campo, diz se a tarefa está arquivada.
 - [`docs/freitask-internals.md`](docs/freitask-internals.md) — mapa do código,
   regras de dependência e como testar.
 
